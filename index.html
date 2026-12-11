@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control de caminadora</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #1a1d24; --line: #2a2f3a; --text: #e8eaee; --muted: #8b93a3;
+    --accent: #2fbf8f; --warn: #e0a030; --danger: #e04848; --btn: #2a2f3a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+  h1 { font-size: 20px; margin: 4px 0 0; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .estado { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+  .punto { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  .punto.ok { background: var(--accent); } .punto.esp { background: var(--warn); } .punto.mal { background: var(--danger); }
+  .grande { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: center; }
+  .dato b { display: block; font-size: 40px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .dato span { color: var(--muted); font-size: 13px; }
+  .tramo { text-align: center; margin-top: 10px; color: var(--muted); font-size: 14px; }
+  .tramo b { color: var(--text); }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 14px; background: var(--btn); color: var(--text); width: 100%; }
+  button:disabled { opacity: .4; }
+  button.prim { background: var(--accent); color: #062018; font-weight: 600; }
+  button.stop { background: var(--danger); color: #fff; font-weight: 700; font-size: 20px; padding: 18px; }
+  button.pausa { background: var(--warn); color: #1d1405; font-weight: 700; font-size: 20px; padding: 18px; }  .fila { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .fila2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  textarea { width: 100%; min-height: 150px; background: #0b0d11; color: var(--text); border: 1px solid var(--line);
+             border-radius: 8px; padding: 10px; font: 15px/1.5 ui-monospace, monospace; }
+  label { color: var(--muted); font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .log { font: 12px/1.45 ui-monospace, monospace; color: var(--muted); max-height: 180px; overflow-y: auto; white-space: pre-wrap; }
+  .aviso { color: var(--warn); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Control de caminadora</h1>
+
+  <div class="panel">
+    <div class="estado"><div id="punto" class="punto"></div><span id="estado">Desconectada</span></div>
+    <div class="grande" style="margin-top:12px">
+      <div class="dato"><b id="vel">0.0</b><span>km/h reales</span></div>
+      <div class="dato"><b id="tiempo">0:00</b><span>tiempo</span></div>
+      <div class="dato"><b id="dist" style="font-size:28px">0.00</b><span>km (estimado)</span></div>
+      <div class="dato"><b id="obj" style="font-size:28px">–</b><span>km/h objetivo</span></div>
+    </div>
+    <div class="tramo" id="tramo">Sin plan en curso</div>
+  </div>
+
+  <div class="fila2">
+    <button id="bConectar" class="prim">Conectar</button>
+    <button id="bArmar" disabled>Iniciar plan</button>
+  </div>
+
+  <div class="fila">
+    <button class="ajuste" data-d="-0.5" disabled>−0,5</button>
+    <button class="ajuste" data-d="-0.1" disabled>−0,1</button>
+    <button class="ajuste" data-d="0.1" disabled>+0,1</button>
+    <button class="ajuste" data-d="0.5" disabled>+0,5</button>
+  </div>
+
+  <div class="fila2">
+    <button id="bPausa" class="pausa" disabled>PAUSA</button>
+    <button id="bDetener" class="stop" disabled>DETENER</button>
+  </div>
+
+  <div class="panel">
+    <label for="plan">Plan: una línea por tramo con su duración y velocidad. Duración por tiempo («5:00») o por distancia («1.5km» o «800m»). Las líneas con # se ignoran.</label>
+    <textarea id="plan">
+# Calentamiento a 2 km/h (activa tu Garmin aquí)
+100m 2.0
+5:00 8.0
+8km 9.4
+7:00 8.3</textarea>
+    <label style="margin-top:8px"><input type="checkbox" id="autoStop" checked> Detener la banda al terminar el plan</label>
+    <label><input type="checkbox" id="soloPasos"> Cambiar velocidad solo en pasos de 0,1 (como iFit)</label>
+  </div>
+
+  <div class="panel">
+    <div class="log" id="log"></div>
+  </div>
+  <p class="aviso">La llave de seguridad y el botón START de la consola siguen siendo tu control principal.</p>
+</main>
+
+<script>
+"use strict";
+// ───────────── Protocolo iFit (obtenido del registro HCI) ─────────────
+const SERVICIO = "00001533-1412-efde-1523-785feabcd123";
+const CAR_ESCRITURA = "00001534-1412-efde-1523-785feabcd123";
+const CAR_NOTIF = "00001535-1412-efde-1523-785feabcd123";
+
+const VEL_MIN = 1.0, VEL_MAX = 16.0;
+
+const hex = s => Uint8Array.from(s.match(/../g).map(h => parseInt(h, 16)));
+const toHex = a => Array.from(a, b => b.toString(16).padStart(2, "0")).join("");
+
+// Mensaje: 02 04 02 LL + cuerpo + suma(cuerpo)
+function mensaje(cuerpo) {
+  const suma = cuerpo.reduce((a, b) => a + b, 0) & 0xff;
+  return Uint8Array.from([0x02, 0x04, 0x02, cuerpo.length + 1, ...cuerpo, suma]);
+}
+const msgVelocidad = kmh => { const v = Math.round(kmh * 100); return mensaje([0x04,0x09,0x02,0x01,0x01, v & 0xff, v >> 8, 0x00]); };
+const msgEstado = e => mensaje([0x04,0x09,0x02,0x02,0x00,0x10, e, 0x00]);
+
+// Saludo inicial, idéntico al de iFit
+const SALUDO = [
+  "0204020402048187", "0204020404048088", "0204020404048890",
+  "020402070207820000008b", "0204020602068400008c", "020402040204959b",
+  "0204022804289007e0d5c8c1b8bdb0b1b0b5c8c1d8ede01100352841789db0d1f015284198adc0a0020000c4",
+  "020402150415020e000000000000000000000000001001003a",
+  "020402130413020c0000000000000000000000800000a5",
+  "02040215041502000f001000d81c480000e00000001000086e",
+  "02040210041002000a13943300104010008018f2",
+  "0204020c040c0204000000026022009a", "0204020c040c0204000000026022009a",
+].map(hex);
+const CONSULTA_15 = hex("02040215041502000f8002400000000000000000009100108d"); // responde 0x1f (botones)
+const CONSULTA_10 = hex("02040210041002000a13943300104010008018f2");             // responde 0x2f (velocidad)
+const CONSULTA_08 = hex("020402080408020002001020");
+const PREPARAR    = hex("020402130413020c0000000000000000000000800000a5");
+const MODO_ACTIVO = hex("020402080408020002000212");
+
+// Divide un mensaje en paquetes de 20 bytes: encabezado fe 02 LL N y trozos de 18
+function paquetes(m) {
+  const trozos = [];
+  for (let i = 0; i < m.length; i += 18) trozos.push(m.slice(i, i + 18));
+  const out = [Uint8Array.from([0xfe, 0x02, m.length, trozos.length + 1])];
+  trozos.forEach((t, i) => {
+    const p = new Uint8Array(20);
+    p[0] = i === trozos.length - 1 ? 0xff : i; p[1] = t.length; p.set(t, 2);
+    out.push(p);
+  });
+  return out;
+}
+
+// ───────────── Estado ─────────────
+let disp = null, carEsc = null;
+let cola = Promise.resolve();
+let conectada = false, enMarcha = false, armado = false, deteniendo = false;
+let pausado = false, reanudando = false, velPausa = null;
+let velReal = 0, velObjetivo = null, modoPasos = false, pasoTimer = null;
+let activoMs = 0, ultimoTick = null, distKm = 0, ultimaMuestra = null, ceroDesde = null;
+let plan = [], tramoIdx = -1, tramoIniMs = 0, tramoIniKm = 0, wakeLock = null;
+const corriendo = () => enMarcha && !pausado && !deteniendo;
+
+const $ = id => document.getElementById(id);
+function log(t) {
+  const h = new Date().toLocaleTimeString("es", { hour12: false });
+  const el = $("log"); el.textContent = `${h}  ${t}\n` + el.textContent;
+}
+function estado(t, clase) { $("estado").textContent = t; $("punto").className = "punto " + (clase || ""); }
+const dormir = ms => new Promise(r => setTimeout(r, ms));
+
+// Cola de escritura: un mensaje a la vez, paquete por paquete con confirmación
+function enviar(m) {
+  cola = cola.then(async () => {
+    if (!conectada) return;
+    for (const p of paquetes(m)) await carEsc.writeValueWithResponse(p);
+  }).catch(e => log("Error al escribir: " + e.message));
+  return cola;
+}
+
+// ───────────── Recepción ─────────────
+let rx = null;
+function alRecibir(ev) {
+  const b = new Uint8Array(ev.target.value.buffer);
+  if (b[0] === 0xfe) { rx = { datos: [] }; return; }
+  if (!rx) return;
+  rx.datos.push(...b.slice(2, 2 + b[1]));
+  if (b[0] === 0xff) { procesar(Uint8Array.from(rx.datos)); rx = null; }
+}
+
+function procesar(d) {
+  if (d.length < 10) return;
+  if (d[3] === 0x2f) {              // estado con velocidad real
+    const v = (d[8] | (d[9] << 8)) / 100;
+    actualizarVelocidad(v);
+  } else if (d[3] === 0x1f) {       // estado de botones
+    if (d[8] === 0x02) {
+      if (armado && !enMarcha) arrancar();
+      else if (reanudando) { log("START detectado: reanudando"); enviar(msgEstado(0x02)); }
+    }
+  }
+}
+
+function actualizarVelocidad(v) {
+  const ahora = performance.now();
+  if (ultimaMuestra && corriendo()) distKm += velReal * (ahora - ultimaMuestra) / 3.6e6;
+  ultimaMuestra = ahora;
+  velReal = v;
+  $("vel").textContent = v.toFixed(1);
+  $("dist").textContent = distKm.toFixed(2);
+  if (reanudando && v > 0) {
+    reanudando = false; pausado = false;
+    estado("En marcha", "ok"); log("Reanudado");
+    if (velPausa) fijarVelocidad(velPausa);
+    botones();
+  }
+  if (corriendo()) {
+    if (v === 0) {
+      ceroDesde ??= ahora;
+      if (ahora - ceroDesde > 4000) { log("La banda se detuvo (¿llave o STOP en la consola?)"); finalizarLocal(); }
+    } else ceroDesde = null;
+  }
+}
+
+// ───────────── Conexión ─────────────
+async function conectar() {
+  try {
+    disp = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [SERVICIO] });
+    disp.addEventListener("gattserverdisconnected", () => {
+      conectada = false; estado("Desconectada", "mal"); log("Se perdió la conexión");
+      detenerPlan(); botones();
+    });
+    estado("Conectando…", "esp");
+    const srv = await (await disp.gatt.connect()).getPrimaryService(SERVICIO);
+    carEsc = await srv.getCharacteristic(CAR_ESCRITURA);
+    const carNot = await srv.getCharacteristic(CAR_NOTIF);
+    carNot.addEventListener("characteristicvaluechanged", alRecibir);
+    await carNot.startNotifications();
+    conectada = true;
+    log("Conectada a " + (disp.name || disp.id) + ". Enviando saludo…");
+    for (const m of SALUDO) { await enviar(m); await dormir(120); }
+    log("Saludo enviado");
+    estado("Conectada, lista", "ok");
+    consultar();
+    botones();
+  } catch (e) {
+    estado("No se pudo conectar", "mal"); log("Error: " + e.message);
+  }
+}
+
+// Consultas continuas, como iFit (sin ellas no llegan datos de velocidad ni del botón START)
+async function consultar() {
+  const ciclo = [CONSULTA_15, CONSULTA_10, CONSULTA_08];
+  let i = 0;
+  while (conectada) {
+    await enviar(ciclo[i++ % ciclo.length]);
+    await dormir(80);
+  }
+}
+
+// ───────────── Plan ─────────────
+function leerPlan() {
+  const out = [];
+  for (const [n, linea] of $("plan").value.split("\n").entries()) {
+    const l = linea.trim();
+    if (!l || l.startsWith("#")) continue;
+    const num = s => parseFloat(s.replace(",", "."));
+    const mt = l.match(/^(\d+):(\d{1,2})\s+(\d+(?:[.,]\d+)?)$/);
+    const md = l.match(/^(\d+(?:[.,]\d+)?)\s*(m|km)\s+(\d+(?:[.,]\d+)?)$/i);
+    let tramo;
+    if (mt) tramo = { seg: +mt[1] * 60 + +mt[2], vel: num(mt[3]) };
+    else if (md) tramo = { km: num(md[1]) / (md[2].toLowerCase() === "m" ? 1000 : 1), vel: num(md[3]) };
+    else throw new Error(`Línea ${n + 1} no válida: «${l}». Usa «5:00 8.0» o «500m 8.0» o «1.5km 8.0»`);
+    if (tramo.vel < VEL_MIN || tramo.vel > VEL_MAX) throw new Error(`Línea ${n + 1}: velocidad fuera de rango (${VEL_MIN}–${VEL_MAX})`);
+    if ((tramo.seg ?? tramo.km) <= 0) throw new Error(`Línea ${n + 1}: la duración debe ser mayor que cero`);
+    out.push(tramo);
+  }
+  if (!out.length) throw new Error("El plan está vacío");
+  return out;
+}
+
+function armar() {
+  try { plan = leerPlan(); } catch (e) { alert(e.message); return; }
+  armado = true;
+  estado("Mantén presionado START en la consola", "esp");
+  log(`Plan de ${plan.length} tramos listo. Esperando START…`);
+  pedirWakeLock();
+  botones();
+}
+
+async function arrancar() {
+  armado = false; enMarcha = true; deteniendo = false; pausado = false; reanudando = false;
+  distKm = 0; ultimaMuestra = null; ceroDesde = null; activoMs = 0; ultimoTick = Date.now();
+  log("START detectado: iniciando");
+  await enviar(PREPARAR);
+  await enviar(msgEstado(0x02));
+  await enviar(MODO_ACTIVO);
+  estado("En marcha", "ok");
+  tramoIdx = -1;
+  setTimeout(siguienteTramo, 1500);
+  botones();
+}
+
+function siguienteTramo() {
+  if (!enMarcha || deteniendo) return;
+  tramoIdx++;
+  if (tramoIdx >= plan.length) {
+    $("tramo").textContent = "Plan terminado";
+    log("Plan terminado");
+    if ($("autoStop").checked) detener();
+    return;
+  }
+  const t = plan[tramoIdx];
+  tramoIniMs = activoMs; tramoIniKm = distKm;
+  log(`Tramo ${tramoIdx + 1}: ${durTexto(t)} a ${t.vel.toFixed(1)} km/h`);
+  fijarVelocidad(t.vel);
+}
+
+const durTexto = t => t.seg != null ? fmt(t.seg) : (t.km < 1 ? `${Math.round(t.km * 1000)} m` : `${t.km.toFixed(2)} km`);
+
+// Lo que falta del tramo actual: segundos o kilómetros
+function restante(t) {
+  return t.seg != null ? t.seg - (activoMs - tramoIniMs) / 1000 : t.km - (distKm - tramoIniKm);
+}
+
+function detenerPlan() {
+  enMarcha = false; armado = false; pausado = false; reanudando = false;
+  clearInterval(pasoTimer); velObjetivo = null;
+}
+
+// ───────────── Pausa ─────────────
+async function pausar() {
+  if (!corriendo()) return;
+  pausado = true; velPausa = velObjetivo ?? velReal;
+  clearInterval(pasoTimer); velObjetivo = null;
+  estado("En pausa", "esp"); log("Pausa");
+  await enviar(msgEstado(0x03));
+  botones();
+}
+
+async function reanudar() {
+  if (!pausado || reanudando) return;
+  reanudando = true;
+  estado("Reanudando…", "esp");
+  await enviar(msgEstado(0x02));
+  await enviar(MODO_ACTIVO);
+  // Si la banda no arranca sola, la caminadora espera el START físico
+  setTimeout(() => {
+    if (reanudando) { estado("Mantén presionado START para reanudar", "esp"); log("Esperando START para reanudar"); }
+  }, 4000);
+  botones();
+}
+
+// ───────────── Velocidad ─────────────
+async function fijarVelocidad(kmh) {
+  kmh = Math.min(VEL_MAX, Math.max(VEL_MIN, Math.round(kmh * 10) / 10));
+  velObjetivo = kmh;
+  $("obj").textContent = kmh.toFixed(1);
+  clearInterval(pasoTimer);
+  if (modoPasos || $("soloPasos").checked) return porPasos();
+  const antes = velReal;
+  await enviar(msgVelocidad(kmh));
+  // Si en 3 s la banda no se movió hacia el objetivo, pasar a pasos de 0,1
+  setTimeout(() => {
+    if (velObjetivo !== kmh) return;
+    const falta = Math.abs(velReal - kmh);
+    if (falta > 0.15 && Math.abs(velReal - antes) < 0.15) {
+      modoPasos = true;
+      log("La caminadora no aceptó el salto directo; uso pasos de 0,1");
+      porPasos();
+    }
+  }, 3000);
+}
+
+function porPasos() {
+  clearInterval(pasoTimer);
+  pasoTimer = setInterval(() => {
+    if (velObjetivo === null || !conectada) return clearInterval(pasoTimer);
+    const dif = velObjetivo - velReal;
+    if (Math.abs(dif) < 0.06) return clearInterval(pasoTimer);
+    const sig = velReal + Math.sign(dif) * Math.min(0.1, Math.abs(dif));
+    enviar(msgVelocidad(sig));
+  }, 450);
+}
+
+function ajustar(d) {
+  const base = velObjetivo ?? velReal;
+  fijarVelocidad(base + d);
+}
+
+// ───────────── Detener ─────────────
+async function detener() {
+  if (!conectada || deteniendo) return;
+  deteniendo = true; clearInterval(pasoTimer); velObjetivo = null;
+  estado("Deteniendo…", "esp"); log("Deteniendo la banda");
+  await enviar(msgEstado(0x03));
+  await dormir(10000);
+  await enviar(msgEstado(0x04));
+  await enviar(MODO_ACTIVO);
+  await enviar(msgEstado(0x01));
+  await enviar(CONSULTA_08);
+  finalizarLocal();
+  log("Entrenamiento terminado");
+}
+
+function finalizarLocal() {
+  detenerPlan(); deteniendo = false;
+  $("obj").textContent = "–"; $("tramo").textContent = "Sin plan en curso";
+  if (conectada) estado("Conectada, lista", "ok");
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  botones();
+}
+
+// ───────────── Interfaz ─────────────
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function botones() {
+  $("bConectar").disabled = conectada;
+  $("bArmar").disabled = !conectada || enMarcha || armado;
+  $("bDetener").disabled = !conectada || !enMarcha;
+  $("bPausa").disabled = !conectada || !enMarcha || deteniendo || reanudando;
+  $("bPausa").textContent = pausado ? (reanudando ? "REANUDANDO…" : "REANUDAR") : "PAUSAR";
+  document.querySelectorAll(".ajuste").forEach(b => b.disabled = !corriendo());
+}
+
+setInterval(() => {
+  const ahora = Date.now();
+  if (corriendo() && ultimoTick) activoMs += ahora - ultimoTick;
+  ultimoTick = ahora;
+  if (enMarcha) $("tiempo").textContent = fmt(activoMs / 1000);
+  if (enMarcha && !deteniendo && tramoIdx >= 0 && tramoIdx < plan.length) {
+    const t = plan[tramoIdx], r = Math.max(0, restante(t));
+    const queda = t.seg != null ? fmt(r) : (r < 1 ? `${Math.round(r * 1000)} m` : `${r.toFixed(2)} km`);
+    const sig = plan[tramoIdx + 1];
+    $("tramo").innerHTML = (pausado ? "<b>En pausa</b> · " : "") +
+      `Tramo ${tramoIdx + 1}/${plan.length} · quedan <b>${queda}</b>` +
+      (sig ? ` · luego ${sig.vel.toFixed(1)} km/h` : "");
+    if (r <= 0 && corriendo()) siguienteTramo();
+  }
+}, 250);
+
+async function pedirWakeLock() {
+  try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && (enMarcha || armado)) pedirWakeLock();
+});
+
+$("bConectar").onclick = conectar;
+$("bArmar").onclick = armar;
+$("bDetener").onclick = detener;
+$("bPausa").onclick = () => pausado ? reanudar() : pausar();
+document.querySelectorAll(".ajuste").forEach(b => b.onclick = () => ajustar(parseFloat(b.dataset.d)));
+
+if (!navigator.bluetooth) {
+  estado("Este navegador no tiene Web Bluetooth. Usa Chrome en Android.", "mal");
+  $("bConectar").disabled = true;
+}
+</script>
+</body>
+</html>
