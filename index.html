@@ -22,17 +22,39 @@
   .dato span { color: var(--muted); font-size: 13px; }
   .tramo { text-align: center; margin-top: 10px; color: var(--muted); font-size: 14px; }
   .tramo b { color: var(--text); }
+  .resta { text-align: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .resta b { display: block; font-size: 64px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .resta span { color: var(--muted); font-size: 13px; }
+  .resta.pausa b { color: var(--warn); }
   button { font: inherit; border: 0; border-radius: 10px; padding: 14px; background: var(--btn); color: var(--text); width: 100%; }
   button:disabled { opacity: .4; }
   button.prim { background: var(--accent); color: #062018; font-weight: 600; }
   button.stop { background: var(--danger); color: #fff; font-weight: 700; font-size: 20px; padding: 18px; }
-  button.pausa { background: var(--warn); color: #1d1405; font-weight: 700; font-size: 20px; padding: 18px; }  .fila { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  button.pausa { background: var(--warn); color: #1d1405; font-weight: 700; font-size: 20px; padding: 18px; }
+  .metro { display: grid; gap: 10px; }
+  .metro-cab { display: flex; justify-content: space-between; align-items: center; }
+  .metro-btn { width: auto; padding: 8px 16px; }
+  .metro-btn.on { background: var(--accent); color: #062018; font-weight: 600; }
+  .metro-ctl { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; align-items: center; text-align: center; }
+  .cad-val b { display: block; font-size: 32px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .cad-val span { color: var(--muted); font-size: 13px; }
+  .cad-val.pulso b { color: var(--accent); }
+  .cargar { display: flex; align-items: center; gap: 10px; margin: 10px 0 8px; flex-wrap: wrap; }
+  .btn-archivo { background: var(--btn); color: var(--text); padding: 10px 14px; border-radius: 10px; font-size: 15px; cursor: pointer; }
+  #nombreArchivo { color: var(--muted); font-size: 13px; }
   .fila2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   textarea { width: 100%; min-height: 150px; background: #0b0d11; color: var(--text); border: 1px solid var(--line);
              border-radius: 8px; padding: 10px; font: 15px/1.5 ui-monospace, monospace; }
   label { color: var(--muted); font-size: 14px; display: flex; gap: 8px; align-items: center; }
   .log { font: 12px/1.45 ui-monospace, monospace; color: var(--muted); max-height: 180px; overflow-y: auto; white-space: pre-wrap; }
   .aviso { color: var(--warn); font-size: 14px; }
+  .cuenta { display: grid; gap: 8px; }
+  .sub { color: var(--muted); font-size: 14px; }
+  .hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .hist li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 12px;
+             background: #0b0d11; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+  .hist .f { color: var(--muted); font-size: 12px; grid-column: 1 / -1; }
+  .hist .n { font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -45,7 +67,10 @@
       <div class="dato"><b id="vel">0.0</b><span>km/h reales</span></div>
       <div class="dato"><b id="tiempo">0:00</b><span>tiempo</span></div>
       <div class="dato"><b id="dist" style="font-size:28px">0.00</b><span>km (estimado)</span></div>
-      <div class="dato"><b id="obj" style="font-size:28px">–</b><span>km/h objetivo</span></div>
+      <div class="dato"><b id="ritmo" style="font-size:28px">–</b><span>ritmo actual (min/km)</span></div>
+    </div>
+    <div class="resta" id="restaBox" hidden>
+      <b id="resta">–</b><span id="restaEtq">restante del tramo</span>
     </div>
     <div class="tramo" id="tramo">Sin plan en curso</div>
   </div>
@@ -55,28 +80,49 @@
     <button id="bArmar" disabled>Iniciar plan</button>
   </div>
 
-  <div class="fila">
-    <button class="ajuste" data-d="-0.5" disabled>−0,5</button>
-    <button class="ajuste" data-d="-0.1" disabled>−0,1</button>
-    <button class="ajuste" data-d="0.1" disabled>+0,1</button>
-    <button class="ajuste" data-d="0.5" disabled>+0,5</button>
-  </div>
-
   <div class="fila2">
     <button id="bPausa" class="pausa" disabled>PAUSA</button>
     <button id="bDetener" class="stop" disabled>DETENER</button>
   </div>
 
+  <div class="panel metro">
+    <div class="metro-cab">
+      <span>Metrónomo</span>
+      <button id="bMetro" class="metro-btn">Apagado</button>
+    </div>
+    <div class="metro-ctl">
+      <button class="cad" data-d="-5">−5</button>
+      <div class="cad-val"><b id="cadencia">170</b><span>pasos/min</span></div>
+      <button class="cad" data-d="5">+5</button>
+    </div>
+    <label>Volumen <input type="range" id="volumen" min="0" max="1" step="0.05" value="0.6" style="flex:1"></label>
+  </div>
+
   <div class="panel">
-    <label for="plan">Plan: una línea por tramo con su duración y velocidad. Duración por tiempo («5:00») o por distancia («1.5km» o «800m»). Las líneas con # se ignoran.</label>
+    <label for="plan">Plan: una línea por tramo con duración, velocidad en km/h y, si quieres, cadencia para el metrónomo. Duración por tiempo («5:00») o por distancia («1.5km» o «800m»). Las líneas con # se ignoran.</label>
+    <div class="cargar">
+      <label for="archivo" class="btn-archivo">Cargar plan desde archivo .txt</label>
+      <input type="file" id="archivo" accept=".txt,text/plain" hidden>
+      <span id="nombreArchivo"></span>
+    </div>
     <textarea id="plan">
 # Calentamiento a 2 km/h (activa tu Garmin aquí)
 100m 2.0
-5:00 8.0
-8km 9.4
-7:00 8.3</textarea>
+5:00 8.0 165
+8km 9.4 172
+7:00 8.3 165</textarea>
     <label style="margin-top:8px"><input type="checkbox" id="autoStop" checked> Detener la banda al terminar el plan</label>
-    <label><input type="checkbox" id="soloPasos"> Cambiar velocidad solo en pasos de 0,1 (como iFit)</label>
+    <label><input type="checkbox" id="alertaTramo" checked> Pitar cada segundo en los últimos 5 s de cada tramo</label>
+  </div>
+
+  <div class="panel cuenta">
+    <div class="metro-cab">
+      <span>Cuenta e historial</span>
+      <button id="bSesion" class="metro-btn" hidden>Iniciar sesión con Google</button>
+    </div>
+    <div id="cuentaEstado" class="sub">Cargando…</div>
+    <div id="pendientes" class="sub aviso" hidden></div>
+    <ul id="historial" class="hist"></ul>
   </div>
 
   <div class="panel">
@@ -191,6 +237,7 @@ function actualizarVelocidad(v) {
   ultimaMuestra = ahora;
   velReal = v;
   $("vel").textContent = v.toFixed(1);
+  $("ritmo").textContent = v >= 1 ? fmt(3600 / v) : "–";
   $("dist").textContent = distKm.toFixed(2);
   if (reanudando && v > 0) {
     reanudando = false; pausado = false;
@@ -201,7 +248,7 @@ function actualizarVelocidad(v) {
   if (corriendo()) {
     if (v === 0) {
       ceroDesde ??= ahora;
-      if (ahora - ceroDesde > 4000) { log("La banda se detuvo (¿llave o STOP en la consola?)"); finalizarLocal(); }
+      if (ahora - ceroDesde > 4000) { log("La banda se detuvo (¿llave o STOP en la consola?)"); finalizarLocal("detenido en la caminadora"); }
     } else ceroDesde = null;
   }
 }
@@ -212,6 +259,8 @@ async function conectar() {
     disp = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [SERVICIO] });
     disp.addEventListener("gattserverdisconnected", () => {
       conectada = false; estado("Desconectada", "mal"); log("Se perdió la conexión");
+      if (enMarcha) finalizarLocal("se perdió la conexión");
+      estado("Desconectada", "mal");
       detenerPlan(); botones();
     });
     estado("Conectando…", "esp");
@@ -249,13 +298,15 @@ function leerPlan() {
     const l = linea.trim();
     if (!l || l.startsWith("#")) continue;
     const num = s => parseFloat(s.replace(",", "."));
-    const mt = l.match(/^(\d+):(\d{1,2})\s+(\d+(?:[.,]\d+)?)$/);
-    const md = l.match(/^(\d+(?:[.,]\d+)?)\s*(m|km)\s+(\d+(?:[.,]\d+)?)$/i);
+    const CAD = "(?:\\s+(\\d{2,3}))?$";   // cadencia opcional, en pasos/min
+    const mt = l.match(new RegExp("^(\\d+):(\\d{1,2})\\s+(\\d+(?:[.,]\\d+)?)" + CAD));
+    const md = l.match(new RegExp("^(\\d+(?:[.,]\\d+)?)\\s*(m|km)\\s+(\\d+(?:[.,]\\d+)?)" + CAD, "i"));
     let tramo;
-    if (mt) tramo = { seg: +mt[1] * 60 + +mt[2], vel: num(mt[3]) };
-    else if (md) tramo = { km: num(md[1]) / (md[2].toLowerCase() === "m" ? 1000 : 1), vel: num(md[3]) };
-    else throw new Error(`Línea ${n + 1} no válida: «${l}». Usa «5:00 8.0» o «500m 8.0» o «1.5km 8.0»`);
+    if (mt) tramo = { seg: +mt[1] * 60 + +mt[2], vel: num(mt[3]), cad: mt[4] ? +mt[4] : null };
+    else if (md) tramo = { km: num(md[1]) / (md[2].toLowerCase() === "m" ? 1000 : 1), vel: num(md[3]), cad: md[4] ? +md[4] : null };
+    else throw new Error(`Línea ${n + 1} no válida: «${l}». Usa «5:00 8.0», «500m 8.0» o «1.5km 8.0 170»`);
     if (tramo.vel < VEL_MIN || tramo.vel > VEL_MAX) throw new Error(`Línea ${n + 1}: velocidad fuera de rango (${VEL_MIN}–${VEL_MAX})`);
+    if (tramo.cad !== null && (tramo.cad < CAD_MIN || tramo.cad > CAD_MAX)) throw new Error(`Línea ${n + 1}: cadencia fuera de rango (${CAD_MIN}–${CAD_MAX})`);
     if ((tramo.seg ?? tramo.km) <= 0) throw new Error(`Línea ${n + 1}: la duración debe ser mayor que cero`);
     out.push(tramo);
   }
@@ -265,6 +316,7 @@ function leerPlan() {
 
 function armar() {
   try { plan = leerPlan(); } catch (e) { alert(e.message); return; }
+  asegurarAudio();   // el navegador solo permite sonido tras tocar un botón
   armado = true;
   estado("Mantén presionado START en la consola", "esp");
   log(`Plan de ${plan.length} tramos listo. Esperando START…`);
@@ -276,6 +328,7 @@ async function arrancar() {
   armado = false; enMarcha = true; deteniendo = false; pausado = false; reanudando = false;
   distKm = 0; ultimaMuestra = null; ceroDesde = null; activoMs = 0; ultimoTick = Date.now();
   log("START detectado: iniciando");
+  registro = { inicio: new Date().toISOString(), plan: $("plan").value, tramos: [], muestras: [], pausas: 0 };
   await enviar(PREPARAR);
   await enviar(msgEstado(0x02));
   await enviar(MODO_ACTIVO);
@@ -287,16 +340,22 @@ async function arrancar() {
 
 function siguienteTramo() {
   if (!enMarcha || deteniendo) return;
+  if (tramoIdx >= 0) {
+    cerrarTramo();
+    if ($("alertaTramo").checked) tono(1320, 0.45);   // pitido largo: cambio de tramo
+  }
+  ultimoPitido = null;
   tramoIdx++;
   if (tramoIdx >= plan.length) {
     $("tramo").textContent = "Plan terminado";
     log("Plan terminado");
-    if ($("autoStop").checked) detener();
+    if ($("autoStop").checked) { motivoFin = "plan completo"; detener(); }
     return;
   }
   const t = plan[tramoIdx];
   tramoIniMs = activoMs; tramoIniKm = distKm;
-  log(`Tramo ${tramoIdx + 1}: ${durTexto(t)} a ${t.vel.toFixed(1)} km/h`);
+  log(`Tramo ${tramoIdx + 1}: ${durTexto(t)} a ${t.vel.toFixed(1)} km/h` + (t.cad ? `, ${t.cad} pasos/min` : ""));
+  if (t.cad) { fijarCadencia(t.cad); if (!metroOn) metronomo(true); }
   fijarVelocidad(t.vel);
 }
 
@@ -316,6 +375,7 @@ function detenerPlan() {
 async function pausar() {
   if (!corriendo()) return;
   pausado = true; velPausa = velObjetivo ?? velReal;
+  if (registro) registro.pausas++;
   clearInterval(pasoTimer); velObjetivo = null;
   estado("En pausa", "esp"); log("Pausa");
   await enviar(msgEstado(0x03));
@@ -339,9 +399,8 @@ async function reanudar() {
 async function fijarVelocidad(kmh) {
   kmh = Math.min(VEL_MAX, Math.max(VEL_MIN, Math.round(kmh * 10) / 10));
   velObjetivo = kmh;
-  $("obj").textContent = kmh.toFixed(1);
   clearInterval(pasoTimer);
-  if (modoPasos || $("soloPasos").checked) return porPasos();
+  if (modoPasos) return porPasos();
   const antes = velReal;
   await enviar(msgVelocidad(kmh));
   // Si en 3 s la banda no se movió hacia el objetivo, pasar a pasos de 0,1
@@ -367,15 +426,86 @@ function porPasos() {
   }, 450);
 }
 
-function ajustar(d) {
-  const base = velObjetivo ?? velReal;
-  fijarVelocidad(base + d);
+// ───────────── Metrónomo ─────────────
+const CAD_MIN = 60, CAD_MAX = 240;
+let metroOn = false, cadencia = 170, audioCtx = null, sigBeat = 0, metroTimer = null;
+
+function guardarAjuste(k, v) { try { localStorage.setItem(k, v); } catch {} }
+function leerAjuste(k) { try { return localStorage.getItem(k); } catch { return null; } }
+
+function fijarCadencia(c) {
+  cadencia = Math.min(CAD_MAX, Math.max(CAD_MIN, Math.round(c)));
+  $("cadencia").textContent = cadencia;
+  guardarAjuste("cadencia", cadencia);
 }
+
+function asegurarAudio() {
+  audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+  audioCtx.resume();
+}
+
+// Un pitido: frecuencia en Hz, duración en s, a la hora t del reloj de audio (por defecto, ya)
+function tono(freq, dur, t) {
+  if (!audioCtx) return;
+  t ??= audioCtx.currentTime + 0.01;
+  const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+  osc.frequency.value = freq;
+  const vol = parseFloat($("volumen").value);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol), t + 0.004);
+  g.gain.setValueAtTime(Math.max(0.0001, vol), t + Math.max(0.005, dur - 0.03));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(g).connect(audioCtx.destination);
+  osc.start(t); osc.stop(t + dur + 0.01);
+}
+
+function clic(t) {
+  tono(1500, 0.04, t);
+  // destello visual en el número de cadencia
+  const espera = Math.max(0, (t - audioCtx.currentTime) * 1000);
+  setTimeout(() => { const el = $("cadencia").parentElement; el.classList.add("pulso");
+    setTimeout(() => el.classList.remove("pulso"), 90); }, espera);
+}
+
+// Programa los clics con 0,1 s de anticipación para que el ritmo sea exacto
+function programar() {
+  if (!metroOn || pausado) { sigBeat = audioCtx.currentTime + 0.05; return; }
+  while (sigBeat < audioCtx.currentTime + 0.1) {
+    clic(sigBeat);
+    sigBeat += 60 / cadencia;
+  }
+}
+
+function metronomo(encender) {
+  metroOn = encender;
+  if (encender) {
+    asegurarAudio();
+    sigBeat = audioCtx.currentTime + 0.05;
+    clearInterval(metroTimer);
+    metroTimer = setInterval(programar, 25);
+  } else clearInterval(metroTimer);
+  $("bMetro").textContent = encender ? "Encendido" : "Apagado";
+  $("bMetro").classList.toggle("on", encender);
+}
+
+// ───────────── Cargar plan desde archivo ─────────────
+$("archivo").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const texto = await f.text();
+  $("plan").value = texto.replace(/\r\n?/g, "\n").trim();
+  $("nombreArchivo").textContent = f.name;
+  try { const p = leerPlan(); log(`Plan cargado de «${f.name}»: ${p.length} tramos`); }
+  catch (err) { alert(err.message); }
+  e.target.value = "";
+});
 
 // ───────────── Detener ─────────────
 async function detener() {
   if (!conectada || deteniendo) return;
   deteniendo = true; clearInterval(pasoTimer); velObjetivo = null;
+  if (metroOn) metronomo(false);
+  $("restaBox").hidden = true;
   estado("Deteniendo…", "esp"); log("Deteniendo la banda");
   await enviar(msgEstado(0x03));
   await dormir(10000);
@@ -383,15 +513,17 @@ async function detener() {
   await enviar(MODO_ACTIVO);
   await enviar(msgEstado(0x01));
   await enviar(CONSULTA_08);
-  finalizarLocal();
+  finalizarLocal(motivoFin ?? "detenido desde la página");
   log("Entrenamiento terminado");
 }
 
-function finalizarLocal() {
+function finalizarLocal(motivo = "detenido en la caminadora") {
+  cerrarRegistro(motivo); motivoFin = null;
   detenerPlan(); deteniendo = false;
-  $("obj").textContent = "–"; $("tramo").textContent = "Sin plan en curso";
+  $("restaBox").hidden = true; $("tramo").textContent = "Sin plan en curso";
   if (conectada) estado("Conectada, lista", "ok");
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  if (metroOn) metronomo(false);
   botones();
 }
 
@@ -404,7 +536,6 @@ function botones() {
   $("bDetener").disabled = !conectada || !enMarcha;
   $("bPausa").disabled = !conectada || !enMarcha || deteniendo || reanudando;
   $("bPausa").textContent = pausado ? (reanudando ? "REANUDANDO…" : "REANUDAR") : "PAUSAR";
-  document.querySelectorAll(".ajuste").forEach(b => b.disabled = !corriendo());
 }
 
 setInterval(() => {
@@ -416,12 +547,73 @@ setInterval(() => {
     const t = plan[tramoIdx], r = Math.max(0, restante(t));
     const queda = t.seg != null ? fmt(r) : (r < 1 ? `${Math.round(r * 1000)} m` : `${r.toFixed(2)} km`);
     const sig = plan[tramoIdx + 1];
-    $("tramo").innerHTML = (pausado ? "<b>En pausa</b> · " : "") +
-      `Tramo ${tramoIdx + 1}/${plan.length} · quedan <b>${queda}</b>` +
-      (sig ? ` · luego ${sig.vel.toFixed(1)} km/h` : "");
+    $("restaBox").hidden = false;
+    $("restaBox").classList.toggle("pausa", pausado);
+    $("resta").textContent = queda;
+    $("restaEtq").textContent = pausado ? "en pausa" : (t.seg != null ? "tiempo restante del tramo" : "distancia restante del tramo");
+    $("tramo").innerHTML = `Tramo ${tramoIdx + 1}/${plan.length} · ${t.vel.toFixed(1)} km/h` +
+      (sig ? ` · luego ${sig.vel.toFixed(1)} km/h` + (sig.cad ? ` a ${sig.cad} ppm` : "") : " · último tramo");
+    // Cuenta regresiva: un pitido por segundo en los últimos 5 s del tramo
+    if (corriendo() && $("alertaTramo").checked) {
+      const seg = t.seg != null ? r : (velReal > 0.5 ? r * 3600 / velReal : Infinity);
+      const s = Math.ceil(seg);
+      if (s >= 1 && s <= 5 && s !== ultimoPitido) { ultimoPitido = s; tono(880, 0.12); }
+    }
     if (r <= 0 && corriendo()) siguienteTramo();
   }
+  // Muestra para el historial cada 10 s
+  if (registro && corriendo() && activoMs - ultimaMuestraReg >= 10000) {
+    ultimaMuestraReg = activoMs;
+    registro.muestras.push({ t: Math.round(activoMs / 1000), v: velReal, km: +distKm.toFixed(3) });
+  }
 }, 250);
+
+// ───────────── Registro de entrenamientos ─────────────
+let registro = null, ultimaMuestraReg = 0, motivoFin = null, ultimoPitido = null;
+
+function cerrarTramo() {
+  if (!registro || tramoIdx < 0 || tramoIdx >= plan.length) return;
+  const ini = registro.tramos.reduce((a, x) => ({ s: a.s + x.segundos, km: a.km + x.km }), { s: 0, km: 0 });
+  const t = plan[tramoIdx];
+  registro.tramos.push({
+    n: tramoIdx + 1, plan: durTexto(t), vel: t.vel, cad: t.cad,
+    segundos: Math.round(activoMs / 1000 - ini.s), km: +(distKm - ini.km).toFixed(3),
+  });
+}
+
+function cerrarRegistro(motivo) {
+  if (!registro) return;
+  cerrarTramo();
+  const seg = Math.round(activoMs / 1000);
+  const r = {
+    ...registro, fin: new Date().toISOString(), motivo,
+    segundos: seg, km: +distKm.toFixed(3),
+    velMedia: seg ? +(distKm / (seg / 3600)).toFixed(2) : 0,
+  };
+  registro = null; ultimaMuestraReg = 0;
+  if (seg < 30) { log("Entrenamiento de menos de 30 s: no se guarda"); return; }
+  guardarEntrenamiento(r);
+}
+
+// Siempre se guarda primero en el teléfono; luego se sube si hay sesión iniciada
+function guardarEntrenamiento(r) {
+  const cola = leerPendientes();
+  cola.push(r);
+  try { localStorage.setItem("pendientes", JSON.stringify(cola)); } catch {}
+  log(`Entrenamiento registrado: ${r.km.toFixed(2)} km en ${fmt(r.segundos)}`);
+  window.nube?.sincronizar();
+  mostrarPendientes();
+}
+function leerPendientes() {
+  try { return JSON.parse(localStorage.getItem("pendientes") || "[]"); } catch { return []; }
+}
+function mostrarPendientes() {
+  const n = leerPendientes().length;
+  $("pendientes").hidden = n === 0;
+  $("pendientes").textContent = `${n} entrenamiento(s) guardado(s) en este teléfono, pendiente(s) de subir. Se suben al iniciar sesión.`;
+}
+mostrarPendientes();
+window.mostrarPendientes = mostrarPendientes;
 
 async function pedirWakeLock() {
   try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
@@ -434,12 +626,115 @@ $("bConectar").onclick = conectar;
 $("bArmar").onclick = armar;
 $("bDetener").onclick = detener;
 $("bPausa").onclick = () => pausado ? reanudar() : pausar();
-document.querySelectorAll(".ajuste").forEach(b => b.onclick = () => ajustar(parseFloat(b.dataset.d)));
+$("bMetro").onclick = () => metronomo(!metroOn);
+document.querySelectorAll(".cad").forEach(b => b.onclick = () => fijarCadencia(cadencia + parseFloat(b.dataset.d)));
+$("volumen").oninput = () => guardarAjuste("volumen", $("volumen").value);
+{ const c = parseInt(leerAjuste("cadencia")); if (c) fijarCadencia(c);
+  const v = leerAjuste("volumen"); if (v !== null) $("volumen").value = v; }
 
 if (!navigator.bluetooth) {
   estado("Este navegador no tiene Web Bluetooth. Usa Chrome en Android.", "mal");
   $("bConectar").disabled = true;
 }
+{ const a = leerAjuste("alertaTramo"); if (a !== null) $("alertaTramo").checked = a === "1"; }
+$("alertaTramo").onchange = () => guardarAjuste("alertaTramo", $("alertaTramo").checked ? "1" : "0");
+</script>
+
+<!-- ───────────── Cuenta de Google e historial (Firebase) ───────────── -->
+<script type="module">
+// 1) Pega aquí la configuración de tu proyecto de Firebase (Configuración del proyecto → Tus apps → Web)
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyATFKStAxfzkTSIhKzOTVzk2xhUGJcPzEI",
+  authDomain: "caminadora-4efca.firebaseapp.com",
+  projectId: "caminadora-4efca",
+  appId: "1:123352883660:web:31d6e3bf7fb81f3d6d7d69",
+};
+// 2) Solo estas cuentas de Google pueden entrar (debe coincidir con las reglas de Firestore)
+const CORREOS_PERMITIDOS = ["ocideos@gmail.com"];
+
+const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
+const $ = id => document.getElementById(id);
+const fmt = s => s >= 3600
+  ? `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`
+  : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function aviso(t) { $("cuentaEstado").textContent = t; }
+
+if (!FIREBASE_CONFIG.apiKey) {
+  aviso("Historial en la nube sin configurar: los entrenamientos se guardan solo en este teléfono.");
+} else {
+  try {
+    const { initializeApp } = await import(SDK + "firebase-app.js");
+    const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = await import(SDK + "firebase-auth.js");
+    const { getFirestore, collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp } = await import(SDK + "firebase-firestore.js");
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const auth = getAuth(app), db = getFirestore(app);
+    let usuario = null, subiendo = false;
+    const coleccion = () => collection(db, "usuarios", usuario.uid, "entrenamientos");
+
+    async function sincronizar() {
+      if (!usuario || subiendo) return;
+      subiendo = true;
+      try {
+        let cola = JSON.parse(localStorage.getItem("pendientes") || "[]");
+        while (cola.length) {
+          await addDoc(coleccion(), { ...cola[0], subido: serverTimestamp() });
+          cola = cola.slice(1);
+          localStorage.setItem("pendientes", JSON.stringify(cola));
+        }
+      } catch (e) {
+        aviso("No se pudo subir el entrenamiento: " + e.message);
+      } finally {
+        subiendo = false;
+        window.mostrarPendientes?.();
+        listar();
+      }
+    }
+
+    async function listar() {
+      if (!usuario) return;
+      try {
+        const snap = await getDocs(query(coleccion(), orderBy("inicio", "desc"), limit(20)));
+        $("historial").innerHTML = snap.docs.map(d => {
+          const r = d.data();
+          const fecha = new Date(r.inicio).toLocaleString("es", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+          const ritmo = r.km > 0 ? fmt(r.segundos / r.km) : "–";
+          return `<li><span class="f">${esc(fecha)} · ${esc(r.motivo || "")}</span>
+            <span><b class="n">${r.km.toFixed(2)} km</b> en <span class="n">${fmt(r.segundos)}</span></span>
+            <span class="n">${ritmo} /km · ${r.velMedia} km/h</span></li>`;
+        }).join("") || `<li><span class="f">Todavía no hay entrenamientos registrados.</span></li>`;
+      } catch (e) { aviso("No se pudo leer el historial: " + e.message); }
+    }
+
+    window.nube = { sincronizar };
+
+    $("bSesion").hidden = false;
+    $("bSesion").onclick = async () => {
+      try {
+        if (usuario) await signOut(auth);
+        else await signInWithPopup(auth, new GoogleAuthProvider());
+      } catch (e) { aviso("No se pudo iniciar sesión: " + e.message); }
+    };
+
+    onAuthStateChanged(auth, async u => {
+      if (u && !CORREOS_PERMITIDOS.includes(u.email)) {
+        await signOut(auth);
+        aviso(`La cuenta ${u.email} no tiene acceso.`);
+        return;
+      }
+      usuario = u;
+      $("bSesion").textContent = u ? "Cerrar sesión" : "Iniciar sesión con Google";
+      $("bSesion").classList.toggle("on", !u);
+      if (u) { aviso(`Sesión iniciada: ${u.displayName || u.email}`); sincronizar(); }
+      else { aviso("Inicia sesión para guardar tus entrenamientos en la nube."); $("historial").innerHTML = ""; }
+    });
+  } catch (e) {
+    aviso("No se pudo cargar Firebase: " + e.message);
+  }
+}
 </script>
 </body>
 </html>
+
