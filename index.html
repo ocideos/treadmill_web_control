@@ -42,6 +42,8 @@
   .cargar { display: flex; align-items: center; gap: 10px; margin: 10px 0 8px; flex-wrap: wrap; }
   .btn-archivo { background: var(--btn); color: var(--text); padding: 10px 14px; border-radius: 10px; font-size: 15px; cursor: pointer; }
   #nombreArchivo { color: var(--muted); font-size: 13px; }
+  select { font: inherit; padding: 12px; border-radius: 10px; background: var(--btn); color: var(--text); border: 1px solid var(--line); }
+  details summary { cursor: pointer; }
   .fila2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   textarea { width: 100%; min-height: 150px; background: #0b0d11; color: var(--text); border: 1px solid var(--line);
              border-radius: 8px; padding: 10px; font: 15px/1.5 ui-monospace, monospace; }
@@ -99,9 +101,14 @@
   </div>
 
   <div class="panel">
-    <label for="plan">Plan: una línea por tramo con duración, velocidad en km/h y, si quieres, cadencia para el metrónomo. Duración por tiempo («5:00») o por distancia («1.5km» o «800m»). Las líneas con # se ignoran.</label>
+    <label for="selEntreno">Entrenamientos de los próximos días</label>
+    <div class="cargar" style="margin-top:6px">
+      <select id="selEntreno" style="flex:1; min-width:0"><option value="">Carga un listado .txt</option></select>
+    </div>
+
+    <label for="plan">Plan: una línea por tramo con duración, velocidad en km/h y, si quieres, cadencia para el metrónomo. Duración por tiempo («5:00», «2min», «90s») o por distancia («1.5km», «800m»). Lo que va después de # es una nota que se muestra durante el tramo.</label>
     <div class="cargar">
-      <label for="archivo" class="btn-archivo">Cargar plan desde archivo .txt</label>
+      <label for="archivo" class="btn-archivo">Cargar archivo .txt (plan o listado)</label>
       <input type="file" id="archivo" accept=".txt,text/plain" hidden>
       <span id="nombreArchivo"></span>
     </div>
@@ -295,16 +302,14 @@ async function consultar() {
 function leerPlan() {
   const out = [];
   for (const [n, linea] of $("plan").value.split("\n").entries()) {
-    const l = linea.trim();
-    if (!l || l.startsWith("#")) continue;
-    const num = s => parseFloat(s.replace(",", "."));
-    const CAD = "(?:\\s+(\\d{2,3}))?$";   // cadencia opcional, en pasos/min
-    const mt = l.match(new RegExp("^(\\d+):(\\d{1,2})\\s+(\\d+(?:[.,]\\d+)?)" + CAD));
-    const md = l.match(new RegExp("^(\\d+(?:[.,]\\d+)?)\\s*(m|km)\\s+(\\d+(?:[.,]\\d+)?)" + CAD, "i"));
-    let tramo;
-    if (mt) tramo = { seg: +mt[1] * 60 + +mt[2], vel: num(mt[3]), cad: mt[4] ? +mt[4] : null };
-    else if (md) tramo = { km: num(md[1]) / (md[2].toLowerCase() === "m" ? 1000 : 1), vel: num(md[3]), cad: md[4] ? +md[4] : null };
-    else throw new Error(`Línea ${n + 1} no válida: «${l}». Usa «5:00 8.0», «500m 8.0» o «1.5km 8.0 170»`);
+    const [cuerpo, ...resto] = linea.split("#");
+    const l = cuerpo.trim();
+    if (!l) continue;                      // línea vacía o solo comentario
+    const nota = resto.join("#").trim() || null;
+    const m = l.match(/^(\S+)\s+(\d+(?:[.,]\d+)?)(?:\s+(\d{2,3}))?$/);
+    const dur = m && leerDuracion(m[1]);
+    if (!dur) throw new Error(`Línea ${n + 1} no válida: «${l}». Usa «5:00 8.0», «2min 8.0», «500m 8.0» o «1.5km 8.0 170»`);
+    const tramo = { ...dur, vel: parseFloat(m[2].replace(",", ".")), cad: m[3] ? +m[3] : null, nota };
     if (tramo.vel < VEL_MIN || tramo.vel > VEL_MAX) throw new Error(`Línea ${n + 1}: velocidad fuera de rango (${VEL_MIN}–${VEL_MAX})`);
     if (tramo.cad !== null && (tramo.cad < CAD_MIN || tramo.cad > CAD_MAX)) throw new Error(`Línea ${n + 1}: cadencia fuera de rango (${CAD_MIN}–${CAD_MAX})`);
     if ((tramo.seg ?? tramo.km) <= 0) throw new Error(`Línea ${n + 1}: la duración debe ser mayor que cero`);
@@ -312,6 +317,19 @@ function leerPlan() {
   }
   if (!out.length) throw new Error("El plan está vacío");
   return out;
+}
+
+// Duración de un tramo: 5:00, 1:05:00, 2min, 90s (tiempo) o 800m, 1.5km (distancia)
+function leerDuracion(s) {
+  const num = x => parseFloat(x.replace(",", "."));
+  let m;
+  if ((m = s.match(/^(\d+):(\d{2}):(\d{2})$/))) return { seg: +m[1] * 3600 + +m[2] * 60 + +m[3] };
+  if ((m = s.match(/^(\d+):(\d{1,2})$/))) return { seg: +m[1] * 60 + +m[2] };
+  if ((m = s.match(/^(\d+(?:[.,]\d+)?)\s*min$/i))) return { seg: Math.round(num(m[1]) * 60) };
+  if ((m = s.match(/^(\d+(?:[.,]\d+)?)\s*s$/i))) return { seg: Math.round(num(m[1])) };
+  if ((m = s.match(/^(\d+(?:[.,]\d+)?)\s*km$/i))) return { km: num(m[1]) };
+  if ((m = s.match(/^(\d+(?:[.,]\d+)?)\s*m$/i))) return { km: num(m[1]) / 1000 };
+  return null;
 }
 
 function armar() {
@@ -354,7 +372,7 @@ function siguienteTramo() {
   }
   const t = plan[tramoIdx];
   tramoIniMs = activoMs; tramoIniKm = distKm;
-  log(`Tramo ${tramoIdx + 1}: ${durTexto(t)} a ${t.vel.toFixed(1)} km/h` + (t.cad ? `, ${t.cad} pasos/min` : ""));
+  log(`Tramo ${tramoIdx + 1}: ${durTexto(t)} a ${t.vel.toFixed(1)} km/h` + (t.cad ? `, ${t.cad} pasos/min` : "") + (t.nota ? ` · ${t.nota}` : ""));
   if (t.cad) { fijarCadencia(t.cad); if (!metroOn) metronomo(true); }
   fijarVelocidad(t.vel);
 }
@@ -492,12 +510,24 @@ function metronomo(encender) {
 $("archivo").addEventListener("change", async e => {
   const f = e.target.files[0];
   if (!f) return;
-  const texto = await f.text();
-  $("plan").value = texto.replace(/\r\n?/g, "\n").trim();
+  const texto = (await f.text()).replace(/\r\n?/g, "\n").trim();
+  e.target.value = "";
+  // Un listado tiene encabezados «== fecha | nombre»; si no, es un solo plan
+  if (/^==/m.test(texto)) {
+    try {
+      const lista = leerListado(texto);
+      guardarAjuste("listado", texto);
+      $("nombreArchivo").textContent = f.name;
+      mostrarListado(lista);
+      log(`Listado cargado de «${f.name}»: ${lista.length} entrenamiento(s)`);
+    } catch (err) { alert(err.message); }
+    return;
+  }
+  $("plan").value = texto;
   $("nombreArchivo").textContent = f.name;
+  $("selEntreno").value = "";
   try { const p = leerPlan(); log(`Plan cargado de «${f.name}»: ${p.length} tramos`); }
   catch (err) { alert(err.message); }
-  e.target.value = "";
 });
 
 // ───────────── Detener ─────────────
@@ -531,6 +561,7 @@ function finalizarLocal(motivo = "detenido en la caminadora") {
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 function botones() {
+  $("selEntreno").disabled = enMarcha || armado;
   $("bConectar").disabled = conectada;
   $("bArmar").disabled = !conectada || enMarcha || armado;
   $("bDetener").disabled = !conectada || !enMarcha;
@@ -551,7 +582,8 @@ setInterval(() => {
     $("restaBox").classList.toggle("pausa", pausado);
     $("resta").textContent = queda;
     $("restaEtq").textContent = pausado ? "en pausa" : (t.seg != null ? "tiempo restante del tramo" : "distancia restante del tramo");
-    $("tramo").innerHTML = `Tramo ${tramoIdx + 1}/${plan.length} · ${t.vel.toFixed(1)} km/h` +
+    $("tramo").innerHTML = (t.nota ? `<b>${escHtml(t.nota)}</b><br>` : "") +
+      `Tramo ${tramoIdx + 1}/${plan.length} · ${t.vel.toFixed(1)} km/h` +
       (sig ? ` · luego ${sig.vel.toFixed(1)} km/h` + (sig.cad ? ` a ${sig.cad} ppm` : "") : " · último tramo");
     // Cuenta regresiva: un pitido por segundo en los últimos 5 s del tramo
     if (corriendo() && $("alertaTramo").checked) {
@@ -615,6 +647,53 @@ function mostrarPendientes() {
 mostrarPendientes();
 window.mostrarPendientes = mostrarPendientes;
 
+// ───────────── Listado de entrenamientos (archivo .txt) ─────────────
+// Formato: cada entrenamiento empieza con «== AAAA-MM-DD | Nombre» y le siguen sus tramos
+let entrenos = [];
+function escHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function hoyISO() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+
+function leerListado(texto) {
+  const lista = []; let actual = null;
+  for (const [n, linea] of texto.split("\n").entries()) {
+    const enc = linea.match(/^==\s*(\d{4}-\d{2}-\d{2})\s*\|\s*(.+?)\s*$/);
+    if (enc) { actual = { fecha: enc[1], nombre: enc[2], lineas: [], km: 0 }; lista.push(actual); continue; }
+    if (/^==/.test(linea)) throw new Error(`Línea ${n + 1}: el encabezado debe ser «== AAAA-MM-DD | Nombre»`);
+    const cuerpo = linea.split("#")[0].trim();
+    if (!cuerpo) continue;
+    if (!actual) throw new Error(`Línea ${n + 1}: hay tramos antes del primer «== fecha | nombre»`);
+    actual.lineas.push(linea.trim());
+    const d = leerDuracion(cuerpo.split(/\s+/)[0]); if (d?.km) actual.km += d.km;
+  }
+  if (!lista.length) throw new Error("El listado no tiene entrenamientos");
+  return lista;
+}
+
+function mostrarListado(lista) {
+  const hoy = hoyISO();
+  entrenos = lista.filter(e => e.fecha >= hoy).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const sel = $("selEntreno");
+  if (!entrenos.length) { sel.innerHTML = `<option value="">No hay entrenamientos de hoy en adelante</option>`; return; }
+  sel.innerHTML = `<option value="">— Escribir el plan a mano —</option>` + entrenos.map((e, i) => {
+    const dia = new Date(e.fecha + "T12:00:00").toLocaleDateString("es", { weekday: "short", day: "numeric", month: "short" });
+    return `<option value="${i}">${escHtml(dia)} · ${escHtml(e.nombre)}${e.km ? ` · ${e.km.toFixed(1)} km` : ""}</option>`;
+  }).join("");
+  const deHoy = entrenos.findIndex(e => e.fecha === hoy);
+  if (deHoy >= 0 && !enMarcha && !armado) { sel.value = String(deHoy); elegirEntreno(); }
+}
+
+function elegirEntreno() {
+  if ($("selEntreno").value === "") return;
+  const e = entrenos[+$("selEntreno").value];
+  if (!e) return;
+  $("plan").value = `# ${e.nombre} (${e.fecha})\n` + e.lineas.join("\n");
+  try { leerPlan(); } catch (err) { alert(err.message); }
+}
+
+$("selEntreno").onchange = elegirEntreno;
+// El último listado cargado queda guardado en el teléfono
+{ const t = leerAjuste("listado"); if (t) { try { mostrarListado(leerListado(t)); } catch {} } }
+
 async function pedirWakeLock() {
   try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
 }
@@ -644,13 +723,13 @@ $("alertaTramo").onchange = () => guardarAjuste("alertaTramo", $("alertaTramo").
 <script type="module">
 // 1) Pega aquí la configuración de tu proyecto de Firebase (Configuración del proyecto → Tus apps → Web)
 const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyATFKStAxfzkTSIhKzOTVzk2xhUGJcPzEI",
-  authDomain: "caminadora-4efca.firebaseapp.com",
-  projectId: "caminadora-4efca",
-  appId: "1:123352883660:web:31d6e3bf7fb81f3d6d7d69",
+  apiKey: "",
+  authDomain: "",
+  projectId: "",
+  appId: "",
 };
 // 2) Solo estas cuentas de Google pueden entrar (debe coincidir con las reglas de Firestore)
-const CORREOS_PERMITIDOS = ["ocideos@gmail.com"];
+const CORREOS_PERMITIDOS = ["TU_CORREO@gmail.com"];
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const $ = id => document.getElementById(id);
@@ -737,4 +816,3 @@ if (!FIREBASE_CONFIG.apiKey) {
 </script>
 </body>
 </html>
-
