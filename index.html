@@ -54,6 +54,11 @@
   label { color: var(--muted); font-size: 14px; display: flex; gap: 8px; align-items: center; }
   .log { font: 12px/1.45 ui-monospace, monospace; color: var(--muted); max-height: 180px; overflow-y: auto; white-space: pre-wrap; }
   .aviso { color: var(--warn); font-size: 14px; }
+  .alerta { position: sticky; top: 0; z-index: 50; margin: 0; padding: 14px 16px; background: var(--danger); color: #fff;
+            font-weight: 700; font-size: 17px; text-align: center; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
+  .alerta.fija { background: var(--warn); color: #1d1405; }
+  .recuperar { border-color: var(--warn); }
+  .recuperar b { color: var(--warn); }
   .cuenta { display: grid; gap: 8px; }
   .sub { color: var(--muted); font-size: 14px; }
   .hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -64,8 +69,18 @@
 </style>
 </head>
 <body>
+<div id="alerta" class="alerta" hidden></div>
 <main>
   <h1>Control de caminadora</h1>
+
+  <div id="recuperar" class="panel recuperar" hidden>
+    <b>Entrenamiento sin terminar</b>
+    <div id="recuperarTxt" class="sub"></div>
+    <div class="fila2" style="margin-top:10px">
+      <button id="bContinuar" class="prim">Continuar entrenamiento</button>
+      <button id="bDescartar">Descartar</button>
+    </div>
+  </div>
 
   <div class="panel">
     <div class="estado"><div id="punto" class="punto"></div><span id="estado">Desconectada</span></div>
@@ -218,7 +233,9 @@ let pausado = false, reanudando = false, velPausa = null;
 let velReal = 0, velObjetivo = null, modoPasos = false, pasoTimer = null;
 let activoMs = 0, ultimoTick = null, distKm = 0, ultimaMuestra = null, ceroDesde = null;
 let plan = [], tramoIdx = -1, tramoIniMs = 0, tramoIniKm = 0, wakeLock = null;
-const corriendo = () => enMarcha && !pausado && !deteniendo;
+// Mientras se reconecta no corre el tiempo del tramo (no hay datos de distancia)
+const corriendo = () => enMarcha && !pausado && !deteniendo && conectada;
+let reconectando = false, ultimoDato = 0, recuperada = null, graciaCero = 0;
 
 const $ = id => document.getElementById(id);
 function log(t) {
@@ -249,12 +266,15 @@ function alRecibir(ev) {
 
 function procesar(d) {
   if (d.length < 10) return;
+  ultimoDato = performance.now();
   if (d[3] === 0x2f) {              // estado con velocidad real
     const v = (d[8] | (d[9] << 8)) / 100;
     actualizarVelocidad(v);
+    if (recuperada?.esperando && v > 0) continuarSesion(true);   // la banda seguía andando
   } else if (d[3] === 0x1f) {       // estado de botones
     if (d[8] === 0x02) {
-      if (armado && !enMarcha) arrancar();
+      if (recuperada?.esperando) continuarSesion(false);
+      else if (armado && !enMarcha) arrancar();
       else if (reanudando) { log("START detectado: reanudando"); enviar(msgEstado(0x02)); }
     }
   }
@@ -274,7 +294,7 @@ function actualizarVelocidad(v) {
     if (velPausa) fijarVelocidad(velPausa);
     botones();
   }
-  if (corriendo()) {
+  if (corriendo() && ahora > graciaCero) {
     if (v === 0) {
       ceroDesde ??= ahora;
       if (ahora - ceroDesde > 4000) { log("La banda se detuvo (¿llave o STOP en la consola?)"); finalizarLocal("detenido en la caminadora"); }
@@ -286,28 +306,76 @@ function actualizarVelocidad(v) {
 async function conectar() {
   try {
     disp = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [SERVICIO] });
-    disp.addEventListener("gattserverdisconnected", () => {
-      conectada = false; estado("Desconectada", "mal"); log("Se perdió la conexión");
-      if (enMarcha) finalizarLocal("se perdió la conexión");
-      estado("Desconectada", "mal");
-      detenerPlan(); botones();
-    });
-    estado("Conectando…", "esp");
-    const srv = await (await disp.gatt.connect()).getPrimaryService(SERVICIO);
-    carEsc = await srv.getCharacteristic(CAR_ESCRITURA);
-    const carNot = await srv.getCharacteristic(CAR_NOTIF);
-    carNot.addEventListener("characteristicvaluechanged", alRecibir);
-    await carNot.startNotifications();
-    conectada = true;
-    log("Conectada a " + (disp.name || disp.id) + ". Enviando saludo…");
-    for (const m of SALUDO) { await enviar(m); await dormir(120); }
-    log("Saludo enviado");
-    estado("Conectada, lista", "ok");
-    consultar();
-    botones();
+    disp.addEventListener("gattserverdisconnected", alDesconectar);
+    await abrirConexion();
   } catch (e) {
     estado("No se pudo conectar", "mal"); log("Error: " + e.message);
   }
+}
+
+// Conecta (o reconecta) con el dispositivo ya elegido y manda el saludo
+async function abrirConexion() {
+  estado(reconectando ? "Reconectando…" : "Conectando…", "esp");
+  const srv = await (await disp.gatt.connect()).getPrimaryService(SERVICIO);
+  carEsc = await srv.getCharacteristic(CAR_ESCRITURA);
+  const carNot = await srv.getCharacteristic(CAR_NOTIF);
+  carNot.removeEventListener("characteristicvaluechanged", alRecibir);
+  carNot.addEventListener("characteristicvaluechanged", alRecibir);
+  await carNot.startNotifications();
+  cola = Promise.resolve(); rx = null;
+  conectada = true; ultimoDato = performance.now(); ultimaMuestra = null;
+  log("Conectada a " + (disp.name || disp.id) + ". Enviando saludo…");
+  for (const m of SALUDO) { await enviar(m); await dormir(120); }
+  log("Saludo enviado");
+  consultar();
+  if (recuperada) prepararContinuacion();
+  else if (enMarcha) {
+    estado(pausado ? "En pausa" : "En marcha", pausado ? "esp" : "ok");
+    // Si la caminadora detuvo la banda al perder la conexión, se espera START para seguir
+    graciaCero = performance.now() + 6000; ceroDesde = null;
+    setTimeout(() => {
+      if (!enMarcha || pausado || !conectada) return;
+      if (velReal === 0) {
+        guardarSesion();
+        recuperada = { ...leerSesion(), esperando: false };
+        detenerPlan();
+        log("La banda se detuvo durante el corte");
+        prepararContinuacion();
+        botones();
+      } else if (velObjetivo) fijarVelocidad(velObjetivo);
+    }, 3500);
+  } else estado(armado ? "Mantén presionado START en la consola" : "Conectada, lista", armado ? "esp" : "ok");
+  botones();
+}
+
+// Si se cae el Bluetooth, se reintenta solo durante 2 minutos sin perder el entrenamiento
+async function alDesconectar() {
+  if (!conectada && reconectando) return;
+  conectada = false;
+  clearInterval(pasoTimer);
+  log("Se perdió la conexión con la caminadora");
+  if (!enMarcha && !armado && !recuperada) { estado("Desconectada", "mal"); botones(); return; }
+  reconectando = true;
+  alerta("Se perdió la conexión con la caminadora. Reconectando…");
+  botones();
+  const limite = Date.now() + 120000;
+  for (let intento = 1; Date.now() < limite; intento++) {
+    await dormir(3000);
+    try {
+      await abrirConexion();
+      reconectando = false;
+      quitarAlerta();
+      log(`Reconectada (intento ${intento})`);
+      return;
+    } catch (e) { log(`Reintento ${intento} sin éxito: ${e.message}`); }
+  }
+  reconectando = false;
+  quitarAlerta();
+  alerta("No se pudo reconectar. El entrenamiento quedó guardado: toca Conectar para continuarlo.", true);
+  guardarSesion();
+  if (enMarcha) { recuperada = { ...leerSesion(), esperando: false }; detenerPlan(); }
+  estado("Desconectada", "mal");
+  botones();
 }
 
 // Consultas continuas, como iFit (sin ellas no llegan datos de velocidad ni del botón START)
@@ -354,8 +422,20 @@ function leerDuracion(s) {
   return null;
 }
 
+// Duración estimada del plan, en minutos
+function minutosDelPlan(p) {
+  return p.reduce((s, t) => s + (t.seg != null ? t.seg : t.km / t.vel * 3600), 0) / 60;
+}
+
 function armar() {
   try { plan = leerPlan(); } catch (e) { alert(e.message); return; }
+  // Modo larga duración: en sesiones largas, el mapa 3D puede agotar la memoria del teléfono
+  const min = minutosDelPlan(plan);
+  if (min > 90 && typeof MAPA_CFG !== "undefined" && MAPA_CFG.vista === "3d" && MAPA_CFG.calidad !== "ligera" && $("selRuta").value !== "ninguna") {
+    if (confirm(`Este entrenamiento dura unos ${Math.round(min)} minutos. Para que el teléfono no se quede sin memoria a mitad de la sesión, se recomienda el mapa 2D. ¿Cambiar a 2D?`)) {
+      $("bVista2d").click();
+    }
+  }
   asegurarAudio();   // el navegador solo permite sonido tras tocar un botón
   armado = true;
   estado("Mantén presionado START en la consola", "esp");
@@ -571,6 +651,7 @@ async function detener() {
 
 function finalizarLocal(motivo = "detenido en la caminadora") {
   cerrarRegistro(motivo); motivoFin = null;
+  borrarSesion(); recuperada = null; quitarAlerta();
   detenerPlan(); deteniendo = false;
   $("restaBox").hidden = true; $("tramo").textContent = "Sin plan en curso";
   if (conectada) estado("Conectada, lista", "ok");
@@ -584,7 +665,8 @@ const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2,
 
 function botones() {
   $("selEntreno").disabled = enMarcha || armado;
-  $("bConectar").disabled = conectada;
+  $("bConectar").disabled = conectada || reconectando;
+  $("bConectar").textContent = recuperada && !conectada ? "Conectar y continuar" : "Conectar";
   $("bArmar").disabled = !conectada || enMarcha || armado;
   $("bDetener").disabled = !conectada || !enMarcha;
   $("bPausa").disabled = !conectada || !enMarcha || deteniendo || reanudando;
@@ -620,7 +702,122 @@ setInterval(() => {
     ultimaMuestraReg = activoMs;
     registro.muestras.push({ t: Math.round(activoMs / 1000), v: velReal, km: +distKm.toFixed(3) });
   }
+  // Guardado continuo del avance, cada 5 s
+  if (enMarcha && ahora - ultimoGuardado >= 5000) { ultimoGuardado = ahora; guardarSesion(); }
+  vigilar();
 }, 250);
+
+// ───────────── Vigilante de conexión ─────────────
+// Si la caminadora deja de mandar datos unos segundos, suena una alarma y aparece un aviso
+let ultimoGuardado = 0, ultimaAlarma = 0, avisoSinDatos = false;
+function vigilar() {
+  const activo = enMarcha || armado;
+  const sinDatos = conectada && activo && performance.now() - ultimoDato > 4000;
+  if (sinDatos && !avisoSinDatos) {
+    avisoSinDatos = true;
+    alerta("La caminadora no responde. Revisa la llave de seguridad y el Bluetooth.");
+    log("Sin datos de la caminadora");
+  } else if (!sinDatos && avisoSinDatos) {
+    avisoSinDatos = false; quitarAlerta(); log("La caminadora volvió a responder");
+  }
+  if ((sinDatos || (reconectando && enMarcha)) && Date.now() - ultimaAlarma > 1000) {
+    ultimaAlarma = Date.now(); tono(440, 0.35);
+  }
+}
+
+function alerta(texto, fija = false) {
+  const a = $("alerta");
+  a.textContent = texto; a.hidden = false;
+  a.classList.toggle("fija", fija);
+}
+function quitarAlerta() { $("alerta").hidden = true; }
+
+// ───────────── Guardado de la sesión en curso ─────────────
+// Si Chrome se cierra o la página se recarga, se puede continuar donde iba
+function guardarSesion() {
+  if (!enMarcha) return;
+  const s = {
+    guardado: Date.now(), plan: $("plan").value, tramoIdx, tramoIniMs, tramoIniKm, activoMs, distKm,
+    velObjetivo: velObjetivo ?? (plan[tramoIdx]?.vel ?? null), pausado, registro, ultimaMuestraReg,
+    cadencia, metroOn, rutaSugerida,
+  };
+  try { localStorage.setItem("sesionActiva", JSON.stringify(s)); } catch {}
+}
+function leerSesion() { try { return JSON.parse(localStorage.getItem("sesionActiva")); } catch { return null; } }
+function borrarSesion() { try { localStorage.removeItem("sesionActiva"); } catch {} }
+
+// Al abrir la página: ¿quedó un entrenamiento a medias?
+function revisarSesionPendiente() {
+  const s = leerSesion();
+  if (!s) return;
+  const minutos = (Date.now() - s.guardado) / 60000;
+  if (minutos > 60) { descartarSesion(s, "interrumpido"); return; }
+  $("recuperarTxt").textContent =
+    `Quedó un entrenamiento sin terminar hace ${Math.max(1, Math.round(minutos))} min: ` +
+    `${s.distKm.toFixed(2)} km en ${fmt(s.activoMs / 1000)}, tramo ${s.tramoIdx + 1}.`;
+  $("recuperar").hidden = false;
+}
+function descartarSesion(s, motivo) {
+  borrarSesion(); recuperada = null;
+  $("recuperar").hidden = true;
+  if (s?.registro) {   // se guarda lo que alcanzó a correr
+    registro = s.registro; activoMs = s.activoMs; distKm = s.distKm;
+    plan = (() => { try { $("plan").value = s.plan; return leerPlan(); } catch { return []; } })();
+    tramoIdx = s.tramoIdx;
+    cerrarRegistro(motivo);
+    activoMs = 0; distKm = 0; tramoIdx = -1;
+  }
+  botones();
+}
+function prepararRecuperacion() {
+  const s = leerSesion();
+  if (!s) return;
+  $("plan").value = s.plan;
+  try { plan = leerPlan(); } catch (e) { alert(e.message); return; }
+  recuperada = { ...s, esperando: false };
+  rutaSugerida = s.rutaSugerida || null;
+  distKm = s.distKm; activoMs = s.activoMs;
+  $("dist").textContent = distKm.toFixed(2); $("tiempo").textContent = fmt(activoMs / 1000);
+  $("recuperar").hidden = true;
+  asegurarAudio(); pedirWakeLock();
+  log("Entrenamiento recuperado. Conecta la caminadora para continuar.");
+  window.mapaElegir?.();
+  botones();
+  if (conectada) prepararContinuacion();
+  else if (disp) abrirConexion().catch(e => log("Error: " + e.message));
+}
+// Ya conectada: si la banda sigue andando se continúa sola; si no, espera START
+function prepararContinuacion() {
+  recuperada.esperando = true;
+  estado("Mantén presionado START para continuar el entrenamiento", "esp");
+  alerta("Para continuar: mantén presionado START en la caminadora.", true);
+}
+async function continuarSesion(bandaAndando) {
+  const s = recuperada;
+  if (!s || !s.esperando) return;
+  s.esperando = false;
+  quitarAlerta();
+  plan = leerPlan();
+  tramoIdx = s.tramoIdx; tramoIniMs = s.tramoIniMs; tramoIniKm = s.tramoIniKm;
+  activoMs = s.activoMs; distKm = s.distKm; ultimaMuestraReg = s.ultimaMuestraReg || 0;
+  registro = s.registro || { inicio: new Date().toISOString(), plan: s.plan, tramos: [], muestras: [], pausas: 0 };
+  registro.interrupciones = (registro.interrupciones || 0) + 1;
+  enMarcha = true; armado = false; deteniendo = false; pausado = false; reanudando = false;
+  ultimoTick = Date.now(); ultimaMuestra = null; ceroDesde = null;
+  if (!bandaAndando) {
+    await enviar(PREPARAR);
+    await enviar(msgEstado(0x02));
+    await enviar(MODO_ACTIVO);
+  }
+  recuperada = null;
+  log(`Entrenamiento continuado en el tramo ${tramoIdx + 1}, a ${distKm.toFixed(2)} km`);
+  estado("En marcha", "ok");
+  if (s.metroOn) { fijarCadencia(s.cadencia); metronomo(true); }
+  const vel = s.velObjetivo ?? plan[tramoIdx]?.vel;
+  if (vel) setTimeout(() => fijarVelocidad(vel), 1500);
+  pedirWakeLock();
+  botones();
+}
 
 // ───────────── Registro de entrenamientos ─────────────
 let registro = null, ultimaMuestraReg = 0, motivoFin = null, ultimoPitido = null;
@@ -724,14 +921,40 @@ $("selEntreno").onchange = elegirEntreno;
 // El último listado cargado queda guardado en el teléfono
 { const t = leerAjuste("listado"); if (t) { try { mostrarListado(leerListado(t)); } catch {} } }
 
+// Pantalla encendida: si el sistema suelta el permiso, se vuelve a pedir
 async function pedirWakeLock() {
-  try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
+  try {
+    if (wakeLock && !wakeLock.released) return;
+    wakeLock = await navigator.wakeLock?.request("screen");
+    wakeLock?.addEventListener("release", () => {
+      if ((enMarcha || armado) && document.visibilityState === "visible") setTimeout(pedirWakeLock, 500);
+    });
+  } catch { if (enMarcha) log("Aviso: no se pudo mantener la pantalla encendida"); }
 }
+// Aviso al volver: si la página estuvo en segundo plano durante el entrenamiento
+let ocultaDesde = null;
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && (enMarcha || armado)) pedirWakeLock();
+  if (document.visibilityState === "hidden") {
+    if (enMarcha || armado) { ocultaDesde = Date.now(); guardarSesion(); }
+    return;
+  }
+  if (enMarcha || armado || recuperada) pedirWakeLock();
+  if (ocultaDesde && enMarcha) {
+    const s = Math.round((Date.now() - ocultaDesde) / 1000);
+    if (s >= 2) {
+      log(`La página estuvo en segundo plano ${s} s`);
+      alerta(`La página estuvo en segundo plano ${s} s. No salgas de Chrome durante el entrenamiento.`);
+      setTimeout(() => { if (!reconectando && !avisoSinDatos) quitarAlerta(); }, 8000);
+    }
+  }
+  ocultaDesde = null;
 });
+window.addEventListener("pagehide", guardarSesion);
 
-$("bConectar").onclick = conectar;
+$("bConectar").onclick = () => (disp && !conectada ? abrirConexion().catch(e => { estado("No se pudo conectar", "mal"); log("Error: " + e.message); }) : conectar());
+$("bContinuar").onclick = prepararRecuperacion;
+$("bDescartar").onclick = () => descartarSesion(leerSesion(), "interrumpido");
+revisarSesionPendiente();
 $("bArmar").onclick = armar;
 $("bDetener").onclick = detener;
 $("bPausa").onclick = () => pausado ? reanudar() : pausar();
