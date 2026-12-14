@@ -1,0 +1,16 @@
+{
+  "name": "Control de caminadora",
+  "short_name": "Caminadora",
+  "description": "Control de la caminadora por Bluetooth, con banda de frecuencia cardíaca, mapa y metrónomo.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "icons": [
+    { "src": "icono-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "icono-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "icono-512-maskable.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}

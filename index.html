@@ -2,8 +2,14 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Control de caminadora</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f1115">
+<link rel="apple-touch-icon" href="icono-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Caminadora">
 <style>
   :root {
     --bg: #0f1115; --panel: #1a1d24; --line: #2a2f3a; --text: #e8eaee; --muted: #8b93a3;
@@ -69,6 +75,17 @@
              background: #0b0d11; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
   .hist .f { color: var(--muted); font-size: 12px; grid-column: 1 / -1; }
   .hist .n { font-variant-numeric: tabular-nums; }
+  /* Teléfono en horizontal: métricas y mapa lado a lado; si el mapa está oculto, las métricas usan todo el ancho */
+  @media (orientation: landscape) and (max-height: 600px) {
+    main { max-width: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px; }
+    main > * { order: 1; width: 100%; }
+    #metricas, .mapa-panel { order: 0; }
+    #metricas .grande { grid-template-columns: repeat(4, 1fr); }
+    main:has(.mapa-panel:not(.plegado)) #metricas { width: calc(50% - 5px); }
+    main:has(.mapa-panel:not(.plegado)) .mapa-panel { width: calc(50% - 5px); }
+    main:has(.mapa-panel:not(.plegado)) #metricas .grande { grid-template-columns: 1fr 1fr; }
+    .mapa-panel:not(.plegado) #mapa { height: 68vh; min-height: 200px; }
+  }
 </style>
 </head>
 <body>
@@ -83,7 +100,7 @@
     </div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="metricas">
     <div class="estado"><div id="punto" class="punto"></div><span id="estado">Desconectada</span></div>
     <div class="grande" style="margin-top:12px">
       <div class="dato"><b id="vel">0.0</b><span>km/h reales</span></div>
@@ -267,7 +284,7 @@ const dormir = ms => new Promise(r => setTimeout(r, ms));
 let dispHR = null, hrConectada = false, hrQuiere = false;
 let hrActual = null, hrSum = 0, hrN = 0, hrMax = 0;         // FC del registro del entreno (durante carrera)
 let bSum = 0, bN = 0, bMax = 0;                             // sesión de la banda (panel, sin depender de la caminadora)
-let rrBuf = [], hrvActual = null, cadBanda = null, bateria = null, contacto = null, carBat = null;
+let rrBuf = [], hrvActual = null, cadBanda = null, zancadaBanda = null, bateria = null, contacto = null, carBat = null;
 
 // Cola de escritura: un mensaje a la vez, paquete por paquete con confirmación
 function enviar(m) {
@@ -989,6 +1006,7 @@ function fmtDatosBanda() {
   const p = [];
   if (bN) p.push(`media/máx ${Math.round(bSum / bN)}/${bMax}`);
   if (cadBanda != null) p.push(`cadencia ${cadBanda} ppm`);
+  if (zancadaBanda != null) p.push(`zancada ${zancadaBanda.toFixed(2)} m`);
   if (bateria != null) p.push(`batería ${bateria}%`);
   if (contacto != null) p.push(`contacto ${contacto ? "OK" : "flojo"}`);
   $("bandaDatos").textContent = p.join(" · ");
@@ -1032,7 +1050,13 @@ function alRecibirHR(e) {
   mostrarHR();
 }
 // Cadencia de la banda vía RSC (0x1814 / 0x2A53), byte 3 = pasos/min, si el sensor la publica por BLE
-function alRecibirRSC(e) { cadBanda = e.target.value.getUint8(3); fmtDatosBanda(); }
+// RSC Measurement (0x2A53): flags + velocidad(1-2) + cadencia(3) + [zancada] + [distancia total]
+function alRecibirRSC(e) {
+  const dv = e.target.value, flags = dv.getUint8(0);
+  cadBanda = dv.getUint8(3);
+  if (flags & 0x01) zancadaBanda = dv.getUint16(4, true) / 100;   // longitud de zancada en metros
+  fmtDatosBanda();
+}
 
 async function abrirHR() {
   const gatt = await dispHR.gatt.connect();
@@ -1074,7 +1098,7 @@ async function explorarBanda(gatt) {
 }
 // Si se cae, reintenta en silencio mientras el usuario la quiera conectada (hasta 2 min)
 async function hrDesconectado() {
-  hrConectada = false; hrActual = null; hrvActual = null; cadBanda = null; carBat = null; mostrarHR(); botonHR();
+  hrConectada = false; hrActual = null; hrvActual = null; cadBanda = null; zancadaBanda = null; carBat = null; mostrarHR(); botonHR();
   if (!hrQuiere) { estadoHR("Banda desconectada", false); return; }
   estadoHR("Banda perdida, reconectando…", false);
   log("Se perdió la banda de FC");
@@ -1089,7 +1113,7 @@ async function toggleBanda() {
   if (hrQuiere) {                       // el usuario decide desconectar
     hrQuiere = false;
     try { dispHR?.gatt?.disconnect(); } catch {}
-    dispHR = null; hrConectada = false; hrActual = null; hrvActual = null; cadBanda = null;
+    dispHR = null; hrConectada = false; hrActual = null; hrvActual = null; cadBanda = null; zancadaBanda = null;
     mostrarHR(); estadoHR("Banda desconectada", false); botonHR();
     return;
   }
@@ -1103,7 +1127,7 @@ async function toggleBanda() {
     return;
   }
   hrQuiere = true;
-  bSum = 0; bN = 0; bMax = 0; rrBuf = []; hrvActual = null; cadBanda = null; bateria = null; contacto = null;
+  bSum = 0; bN = 0; bMax = 0; rrBuf = []; hrvActual = null; cadBanda = null; zancadaBanda = null; bateria = null; contacto = null;
   botonHR();
   dispHR.addEventListener("gattserverdisconnected", hrDesconectado);
   estadoHR("Conectando banda…", false);
@@ -1501,6 +1525,9 @@ if (!FIREBASE_CONFIG.apiKey) {
     aviso("No se pudo cargar Firebase: " + e.message);
   }
 }
+</script>
+<script>
+  if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
 </body>
 </html>
