@@ -32,6 +32,7 @@
   .resta b { display: block; font-size: 64px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent); }
   .resta span { color: var(--muted); font-size: 13px; }
   .resta.pausa b { color: var(--warn); }
+  .banda-sec { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
   button { font: inherit; border: 0; border-radius: 10px; padding: 14px; background: var(--btn); color: var(--text); width: 100%; }
   button:disabled { opacity: .4; }
   button.prim { background: var(--accent); color: #062018; font-weight: 600; }
@@ -80,10 +81,10 @@
     main { max-width: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px; }
     main > * { order: 1; width: 100%; }
     #metricas, .mapa-panel { order: 0; }
-    #metricas .grande { grid-template-columns: repeat(4, 1fr); }
+    #metricas > .grande { grid-template-columns: repeat(4, 1fr); }
     main:has(.mapa-panel:not(.plegado)) #metricas { width: calc(50% - 5px); }
     main:has(.mapa-panel:not(.plegado)) .mapa-panel { width: calc(50% - 5px); }
-    main:has(.mapa-panel:not(.plegado)) #metricas .grande { grid-template-columns: 1fr 1fr; }
+    main:has(.mapa-panel:not(.plegado)) #metricas > .grande { grid-template-columns: 1fr 1fr; }
     .mapa-panel:not(.plegado) #mapa { height: 68vh; min-height: 200px; }
   }
 </style>
@@ -112,19 +113,19 @@
       <b id="resta">–</b><span id="restaEtq">restante del tramo</span>
     </div>
     <div class="tramo" id="tramo">Sin plan en curso</div>
-  </div>
 
-  <div class="panel banda">
-    <div class="metro-cab">
-      <span>Banda de frecuencia cardíaca</span>
-      <button id="bBanda" class="metro-btn">Conectar banda</button>
+    <div class="banda-sec">
+      <div class="metro-cab">
+        <span>Banda de frecuencia cardíaca</span>
+        <button id="bBanda" class="metro-btn">Conectar banda</button>
+      </div>
+      <div class="grande banda-grande" style="margin-top:4px">
+        <div class="dato"><b id="hr">–</b><span>lat/min</span></div>
+        <div class="dato"><b id="hrv">–</b><span>VFC (RMSSD, ms)</span></div>
+      </div>
+      <div id="bandaDatos" class="sub" style="margin-top:8px"></div>
+      <div id="bandaEstado" class="sub">Sin conectar</div>
     </div>
-    <div class="grande" style="margin-top:4px">
-      <div class="dato"><b id="hr">–</b><span>lat/min</span></div>
-      <div class="dato"><b id="hrv">–</b><span>VFC (RMSSD, ms)</span></div>
-    </div>
-    <div id="bandaDatos" class="sub" style="margin-top:8px"></div>
-    <div id="bandaEstado" class="sub">Sin conectar</div>
   </div>
 
   <div class="fila2">
