@@ -44,6 +44,9 @@
   #nombreArchivo { color: var(--muted); font-size: 13px; }
   #mapa { height: 46vh; min-height: 260px; border-radius: 10px; overflow: hidden; position: relative; background: #0b0d11; }
   #mapa.oculto { display: none; }
+  .mapa-panel.plegado .cargar, .mapa-panel.plegado #mapa, .mapa-panel.plegado #mapaInfo,
+  .mapa-panel.plegado #bVista2d, .mapa-panel.plegado #bVista3d { display: none; }
+  .metro.plegado .metro-ctl, .metro.plegado > label { display: none; }
   .vistas { display: flex; gap: 6px; }
   .corredor { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 0 0 4px rgba(47,191,143,.35); }
   select { font: inherit; padding: 12px; border-radius: 10px; background: var(--btn); color: var(--text); border: 1px solid var(--line); }
@@ -71,8 +74,6 @@
 <body>
 <div id="alerta" class="alerta" hidden></div>
 <main>
-  <h1>Control de caminadora</h1>
-
   <div id="recuperar" class="panel recuperar" hidden>
     <b>Entrenamiento sin terminar</b>
     <div id="recuperarTxt" class="sub"></div>
@@ -96,6 +97,19 @@
     <div class="tramo" id="tramo">Sin plan en curso</div>
   </div>
 
+  <div class="panel banda">
+    <div class="metro-cab">
+      <span>Banda de frecuencia cardíaca</span>
+      <button id="bBanda" class="metro-btn">Conectar banda</button>
+    </div>
+    <div class="grande" style="margin-top:4px">
+      <div class="dato"><b id="hr">–</b><span>lat/min</span></div>
+      <div class="dato"><b id="hrv">–</b><span>VFC (RMSSD, ms)</span></div>
+    </div>
+    <div id="bandaDatos" class="sub" style="margin-top:8px"></div>
+    <div id="bandaEstado" class="sub">Sin conectar</div>
+  </div>
+
   <div class="fila2">
     <button id="bConectar" class="prim">Conectar</button>
     <button id="bArmar" disabled>Iniciar plan</button>
@@ -110,6 +124,7 @@
     <div class="metro-cab">
       <span>Recorrido</span>
       <div class="vistas">
+        <button id="bVerMapa" class="metro-btn">Mostrar</button>
         <button id="bVista2d" class="metro-btn">2D</button>
         <button id="bVista3d" class="metro-btn">3D</button>
       </div>
@@ -127,7 +142,10 @@
   <div class="panel metro">
     <div class="metro-cab">
       <span>Metrónomo</span>
-      <button id="bMetro" class="metro-btn">Apagado</button>
+      <div class="vistas">
+        <button id="bVerMetro" class="metro-btn">Mostrar</button>
+        <button id="bMetro" class="metro-btn">Apagado</button>
+      </div>
     </div>
     <div class="metro-ctl">
       <button class="cad" data-d="-5">−5</button>
@@ -138,7 +156,7 @@
   </div>
 
   <div class="panel">
-    <label for="selEntreno">Entrenamientos de los próximos días</label>
+    <label for="selEntreno">Entrenamientos (elige el día)</label>
     <div class="cargar" style="margin-top:6px">
       <select id="selEntreno" style="flex:1; min-width:0"><option value="">Carga un listado .txt</option></select>
     </div>
@@ -155,7 +173,7 @@
 5:00 8.0 165
 8km 9.4 172
 7:00 8.3 165</textarea>
-    <label style="margin-top:8px"><input type="checkbox" id="autoStop" checked> Detener la banda al terminar el plan</label>
+    <label style="margin-top:8px"><input type="checkbox" id="autoStop"> Detener la banda al terminar el plan</label>
     <label><input type="checkbox" id="alertaTramo" checked> Pitar cada segundo en los últimos 5 s de cada tramo</label>
   </div>
 
@@ -244,6 +262,12 @@ function log(t) {
 }
 function estado(t, clase) { $("estado").textContent = t; $("punto").className = "punto " + (clase || ""); }
 const dormir = ms => new Promise(r => setTimeout(r, ms));
+
+// Banda de frecuencia cardíaca (estándar BLE Heart Rate), conexión aparte de la caminadora
+let dispHR = null, hrConectada = false, hrQuiere = false;
+let hrActual = null, hrSum = 0, hrN = 0, hrMax = 0;         // FC del registro del entreno (durante carrera)
+let bSum = 0, bN = 0, bMax = 0;                             // sesión de la banda (panel, sin depender de la caminadora)
+let rrBuf = [], hrvActual = null, cadBanda = null, bateria = null, contacto = null, carBat = null;
 
 // Cola de escritura: un mensaje a la vez, paquete por paquete con confirmación
 function enviar(m) {
@@ -449,6 +473,7 @@ async function arrancar() {
   distKm = 0; ultimaMuestra = null; ceroDesde = null; activoMs = 0; ultimoTick = Date.now();
   log("START detectado: iniciando");
   registro = { inicio: new Date().toISOString(), plan: $("plan").value, tramos: [], muestras: [], pausas: 0 };
+  hrSum = 0; hrN = 0; hrMax = 0;
   await enviar(PREPARAR);
   await enviar(msgEstado(0x02));
   await enviar(MODO_ACTIVO);
@@ -661,7 +686,11 @@ function finalizarLocal(motivo = "detenido en la caminadora") {
 }
 
 // ───────────── Interfaz ─────────────
-const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const fmt = s => {
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60, p = n => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${p(m)}:${p(ss)}` : `${m}:${p(ss)}`;
+};
 
 function botones() {
   $("selEntreno").disabled = enMarcha || armado;
@@ -680,7 +709,9 @@ setInterval(() => {
   if (enMarcha) $("tiempo").textContent = fmt(activoMs / 1000);
   if (enMarcha && !deteniendo && tramoIdx >= 0 && tramoIdx < plan.length) {
     const t = plan[tramoIdx], r = Math.max(0, restante(t));
-    const queda = t.seg != null ? fmt(r) : (r < 1 ? `${Math.round(r * 1000)} m` : `${r.toFixed(2)} km`);
+    const queda = t.seg != null
+      ? fmt(r)
+      : (r < 1 ? `${Math.round(r * 1000)} m` : `${r.toFixed(2)} km`) + (velReal > 0.5 ? ` (~${fmt(r * 3600 / velReal)})` : "");
     const sig = plan[tramoIdx + 1];
     $("restaBox").hidden = false;
     $("restaBox").classList.toggle("pausa", pausado);
@@ -840,6 +871,7 @@ function cerrarRegistro(motivo) {
     ...registro, fin: new Date().toISOString(), motivo,
     segundos: seg, km: +distKm.toFixed(3),
     velMedia: seg ? +(distKm / (seg / 3600)).toFixed(2) : 0,
+    fcMedia: hrN ? Math.round(hrSum / hrN) : null, fcMax: hrMax || null,
   };
   registro = null; ultimaMuestraReg = 0;
   if (seg < 30) { log("Entrenamiento de menos de 30 s: no se guarda"); return; }
@@ -895,12 +927,13 @@ function leerListado(texto) {
 
 function mostrarListado(lista) {
   const hoy = hoyISO();
-  entrenos = lista.filter(e => e.fecha >= hoy).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  entrenos = lista.slice().sort((a, b) => a.fecha.localeCompare(b.fecha));
   const sel = $("selEntreno");
-  if (!entrenos.length) { sel.innerHTML = `<option value="">No hay entrenamientos de hoy en adelante</option>`; return; }
+  if (!entrenos.length) { sel.innerHTML = `<option value="">El listado no tiene entrenamientos</option>`; return; }
   sel.innerHTML = `<option value="">— Escribir el plan a mano —</option>` + entrenos.map((e, i) => {
     const dia = new Date(e.fecha + "T12:00:00").toLocaleDateString("es", { weekday: "short", day: "numeric", month: "short" });
-    return `<option value="${i}">${escHtml(dia)} · ${escHtml(e.nombre)}${e.km ? ` · ${e.km.toFixed(1)} km` : ""}</option>`;
+    const marca = e.fecha < hoy ? " (pasado)" : (e.fecha === hoy ? " (hoy)" : "");
+    return `<option value="${i}">${escHtml(dia)}${marca} · ${escHtml(e.nombre)}${e.km ? ` · ${e.km.toFixed(1)} km` : ""}</option>`;
   }).join("");
   const deHoy = entrenos.findIndex(e => e.fecha === hoy);
   if (deHoy >= 0 && !enMarcha && !armado) { sel.value = String(deHoy); elegirEntreno(); }
@@ -951,6 +984,135 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", guardarSesion);
 
+// ───────────── Banda de frecuencia cardíaca ─────────────
+function fmtDatosBanda() {
+  const p = [];
+  if (bN) p.push(`media/máx ${Math.round(bSum / bN)}/${bMax}`);
+  if (cadBanda != null) p.push(`cadencia ${cadBanda} ppm`);
+  if (bateria != null) p.push(`batería ${bateria}%`);
+  if (contacto != null) p.push(`contacto ${contacto ? "OK" : "flojo"}`);
+  $("bandaDatos").textContent = p.join(" · ");
+}
+function mostrarHR() {
+  $("hr").textContent = hrActual ?? "–";
+  $("hrv").textContent = hrvActual ?? "–";
+  fmtDatosBanda();
+}
+function estadoHR(txt, ok) {
+  $("bandaEstado").textContent = txt;
+  $("bandaEstado").style.color = ok ? "var(--accent)" : "var(--muted)";
+}
+function botonHR() {
+  $("bBanda").textContent = hrQuiere ? "Desconectar banda" : "Conectar banda";
+  $("bBanda").classList.toggle("on", hrConectada);
+}
+// RMSSD sobre los últimos intervalos RR (ms): raíz de la media de las diferencias sucesivas al cuadrado
+function rmssd(rr) {
+  if (rr.length < 3) return null;
+  let s = 0, n = 0;
+  for (let k = 1; k < rr.length; k++) { const d = rr[k] - rr[k - 1]; s += d * d; n++; }
+  return n ? Math.round(Math.sqrt(s / n)) : null;
+}
+// Heart Rate Measurement (0x2A37): flags + FC (8/16 bits) + [energía] + [intervalos RR]
+function alRecibirHR(e) {
+  const dv = e.target.value;
+  const flags = dv.getUint8(0);
+  let hr, i;
+  if (flags & 0x01) { hr = dv.getUint16(1, true); i = 3; } else { hr = dv.getUint8(1); i = 2; }
+  contacto = (flags & 0x04) ? !!(flags & 0x02) : null;   // bit2 soportado, bit1 detectado
+  if (flags & 0x08) i += 2;                               // energía gastada (kJ): se omite
+  if (flags & 0x10) {                                     // intervalos RR (1/1024 s) -> ms, para VFC
+    for (; i + 1 < dv.byteLength; i += 2) rrBuf.push(dv.getUint16(i, true) / 1024 * 1000);
+    if (rrBuf.length > 60) rrBuf = rrBuf.slice(-60);
+    hrvActual = rmssd(rrBuf);
+  }
+  hrActual = hr;
+  bSum += hr; bN++; if (hr > bMax) bMax = hr;                            // sesión de banda (siempre)
+  if (corriendo()) { hrSum += hr; hrN++; if (hr > hrMax) hrMax = hr; }   // registro del entreno
+  mostrarHR();
+}
+// Cadencia de la banda vía RSC (0x1814 / 0x2A53), byte 3 = pasos/min, si el sensor la publica por BLE
+function alRecibirRSC(e) { cadBanda = e.target.value.getUint8(3); fmtDatosBanda(); }
+
+async function abrirHR() {
+  const gatt = await dispHR.gatt.connect();
+  const srv = await gatt.getPrimaryService("heart_rate");
+  const car = await srv.getCharacteristic("heart_rate_measurement");
+  car.removeEventListener("characteristicvaluechanged", alRecibirHR);
+  car.addEventListener("characteristicvaluechanged", alRecibirHR);
+  await car.startNotifications();
+  hrConectada = true;
+  estadoHR("Banda conectada: " + (dispHR.name || "sensor"), true);
+  log("Banda de FC conectada: " + (dispHR.name || dispHR.id));
+  botonHR();
+  explorarBanda(gatt);   // batería, info y cadencia en segundo plano (no bloquea la FC)
+}
+// Lee lo extra sin romper la FC; cada bloque es opcional según lo que publique el sensor
+async function explorarBanda(gatt) {
+  try {
+    const s = await gatt.getPrimaryService("battery_service");
+    carBat = await s.getCharacteristic("battery_level");
+    bateria = (await carBat.readValue()).getUint8(0); fmtDatosBanda();
+    try { carBat.addEventListener("characteristicvaluechanged", ev => { bateria = ev.target.value.getUint8(0); fmtDatosBanda(); }); await carBat.startNotifications(); } catch {}
+    log("Batería de la banda: " + bateria + "%");
+  } catch {}
+  try {
+    const s = await gatt.getPrimaryService("device_information");
+    const leer = async u => { try { return new TextDecoder().decode(await (await s.getCharacteristic(u)).readValue()); } catch { return ""; } };
+    const info = [await leer("manufacturer_name_string"), await leer("model_number_string"), await leer("firmware_revision_string")].filter(Boolean).join(" · ");
+    if (info) log("Banda: " + info);
+  } catch {}
+  try {
+    const s = await gatt.getPrimaryService("running_speed_and_cadence");
+    const c = await s.getCharacteristic("rsc_measurement");
+    c.addEventListener("characteristicvaluechanged", alRecibirRSC);
+    await c.startNotifications();
+    log("La banda publica cadencia por BLE (RSC): disponible en la página.");
+  } catch {
+    log("Esta banda no publica cadencia por BLE (solo FC). La cadencia completa va por ANT+.");
+  }
+}
+// Si se cae, reintenta en silencio mientras el usuario la quiera conectada (hasta 2 min)
+async function hrDesconectado() {
+  hrConectada = false; hrActual = null; hrvActual = null; cadBanda = null; carBat = null; mostrarHR(); botonHR();
+  if (!hrQuiere) { estadoHR("Banda desconectada", false); return; }
+  estadoHR("Banda perdida, reconectando…", false);
+  log("Se perdió la banda de FC");
+  const limite = Date.now() + 120000;
+  while (hrQuiere && !hrConectada && Date.now() < limite) {
+    await dormir(3000);
+    try { await abrirHR(); log("Banda de FC reconectada"); return; } catch {}
+  }
+  if (hrQuiere && !hrConectada) { estadoHR("No se pudo reconectar la banda", false); log("No se reconectó la banda de FC"); }
+}
+async function toggleBanda() {
+  if (hrQuiere) {                       // el usuario decide desconectar
+    hrQuiere = false;
+    try { dispHR?.gatt?.disconnect(); } catch {}
+    dispHR = null; hrConectada = false; hrActual = null; hrvActual = null; cadBanda = null;
+    mostrarHR(); estadoHR("Banda desconectada", false); botonHR();
+    return;
+  }
+  try {
+    dispHR = await navigator.bluetooth.requestDevice({
+      filters: [{ services: ["heart_rate"] }],
+      optionalServices: ["battery_service", "device_information", "running_speed_and_cadence"],
+    });
+  } catch (e) {
+    if (e.name !== "NotFoundError") { estadoHR("No se pudo elegir la banda", false); log("Error banda: " + e.message); }
+    return;
+  }
+  hrQuiere = true;
+  bSum = 0; bN = 0; bMax = 0; rrBuf = []; hrvActual = null; cadBanda = null; bateria = null; contacto = null;
+  botonHR();
+  dispHR.addEventListener("gattserverdisconnected", hrDesconectado);
+  estadoHR("Conectando banda…", false);
+  try { await abrirHR(); }
+  catch (e) { estadoHR("No se pudo leer la banda", false); log("Error banda: " + e.message); }
+}
+$("bBanda").onclick = toggleBanda;
+if (!navigator.bluetooth) $("bBanda").disabled = true;
+
 $("bConectar").onclick = () => (disp && !conectada ? abrirConexion().catch(e => { estado("No se pudo conectar", "mal"); log("Error: " + e.message); }) : conectar());
 $("bContinuar").onclick = prepararRecuperacion;
 $("bDescartar").onclick = () => descartarSesion(leerSesion(), "interrumpido");
@@ -970,6 +1132,22 @@ if (!navigator.bluetooth) {
 }
 { const a = leerAjuste("alertaTramo"); if (a !== null) $("alertaTramo").checked = a === "1"; }
 $("alertaTramo").onchange = () => guardarAjuste("alertaTramo", $("alertaTramo").checked ? "1" : "0");
+
+// Paneles plegables: el mapa y el metrónomo inician ocultos; se recuerda la elección
+function plegar(sel, btnId, key, alMostrar) {
+  const panel = document.querySelector(sel), btn = $(btnId);
+  if (!panel || !btn) return;
+  const set = v => { panel.classList.toggle("plegado", v); btn.textContent = v ? "Mostrar" : "Ocultar"; btn.classList.toggle("on", !v); };
+  const g = leerAjuste(key);
+  set(g === null ? true : g === "1");
+  btn.onclick = () => {
+    const ocultar = !panel.classList.contains("plegado");
+    set(ocultar); guardarAjuste(key, ocultar ? "1" : "0");
+    if (!ocultar && alMostrar) alMostrar();
+  };
+}
+plegar(".mapa-panel", "bVerMapa", "mapaPlegado", () => setTimeout(() => window.mapaResize?.(), 80));
+plegar(".metro", "bVerMetro", "metroPlegado");
 </script>
 
 <script>
@@ -1209,6 +1387,10 @@ async function _mapaElegir() {
 let colaMapa = Promise.resolve();
 function mapaElegir() { return colaMapa = colaMapa.then(_mapaElegir, _mapaElegir); }
 window.mapaElegir = mapaElegir;
+window.mapaResize = () => {
+  try { if (m2d) { m2d.invalidateSize(); if (rutaMapa) dibujarRuta2d(); } } catch {}
+  try { if (m3d) { m3d.resize(); if (rutaMapa) dibujarRuta3d(); } } catch {}
+};
 
 $("selRuta").innerHTML = `<option value="auto">Automático (según el entrenamiento)</option>` +
   Object.entries(RUTAS).map(([k, v]) => `<option value="${k}">${escHtml(v.nombre)} · ${v.km.toFixed(1)} km</option>`).join("") +
@@ -1288,7 +1470,7 @@ if (!FIREBASE_CONFIG.apiKey) {
           const ritmo = r.km > 0 ? fmt(r.segundos / r.km) : "–";
           return `<li><span class="f">${esc(fecha)} · ${esc(r.motivo || "")}</span>
             <span><b class="n">${r.km.toFixed(2)} km</b> en <span class="n">${fmt(r.segundos)}</span></span>
-            <span class="n">${ritmo} /km · ${r.velMedia} km/h</span></li>`;
+            <span class="n">${ritmo} /km · ${r.velMedia} km/h${r.fcMedia ? ` · ${r.fcMedia}/${r.fcMax || "–"} ppm` : ""}</span></li>`;
         }).join("") || `<li><span class="f">Todavía no hay entrenamientos registrados.</span></li>`;
       } catch (e) { aviso("No se pudo leer el historial: " + e.message); }
     }
