@@ -1,7 +1,7 @@
 // Service worker de la app de la caminadora.
 // Red primero para el HTML (así llegan las actualizaciones), caché para los íconos.
 // Se deja pasar todo lo de otros orígenes (mapas, Firebase, CDNs) sin tocar.
-const CACHE = "caminadora-v1";
+const CACHE = "caminadora-v2";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icono-192.png", "./icono-512.png"];
 
 self.addEventListener("install", e => {

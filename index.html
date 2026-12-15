@@ -38,14 +38,15 @@
   button.prim { background: var(--accent); color: #062018; font-weight: 600; }
   button.stop { background: var(--danger); color: #fff; font-weight: 700; font-size: 20px; padding: 18px; }
   button.pausa { background: var(--warn); color: #1d1405; font-weight: 700; font-size: 20px; padding: 18px; }
-  .metro { display: grid; gap: 10px; }
+  .cadmed { display: grid; gap: 10px; }
   .metro-cab { display: flex; justify-content: space-between; align-items: center; }
   .metro-btn { width: auto; padding: 8px 16px; }
   .metro-btn.on { background: var(--accent); color: #062018; font-weight: 600; }
-  .metro-ctl { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; align-items: center; text-align: center; }
-  .cad-val b { display: block; font-size: 32px; font-variant-numeric: tabular-nums; line-height: 1.1; }
-  .cad-val span { color: var(--muted); font-size: 13px; }
-  .cad-val.pulso b { color: var(--accent); }
+  .cad-cuerpo { display: grid; gap: 10px; }
+  .cad3 { grid-template-columns: 1fr 1fr 1fr; }
+  .cad3 .dato b { font-size: 32px; }
+  .cad3 .dato b.baja { color: var(--muted); }
+  #cadGraf { width: 100%; height: 120px; background: #0b0d11; border-radius: 8px; }
   .cargar { display: flex; align-items: center; gap: 10px; margin: 10px 0 8px; flex-wrap: wrap; }
   .btn-archivo { background: var(--btn); color: var(--text); padding: 10px 14px; border-radius: 10px; font-size: 15px; cursor: pointer; }
   #nombreArchivo { color: var(--muted); font-size: 13px; }
@@ -53,7 +54,7 @@
   #mapa.oculto { display: none; }
   .mapa-panel.plegado .cargar, .mapa-panel.plegado #mapa, .mapa-panel.plegado #mapaInfo,
   .mapa-panel.plegado #bVista2d, .mapa-panel.plegado #bVista3d { display: none; }
-  .metro.plegado .metro-ctl, .metro.plegado > label { display: none; }
+  .cadmed.plegado .cad-cuerpo { display: none; }
   .vistas { display: flex; gap: 6px; }
   .corredor { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 0 0 4px rgba(47,191,143,.35); }
   select { font: inherit; padding: 12px; border-radius: 10px; background: var(--btn); color: var(--text); border: 1px solid var(--line); }
@@ -157,20 +158,29 @@
     <div id="mapaInfo" class="sub" style="margin-top:6px"></div>
   </div>
 
-  <div class="panel metro">
+  <div class="panel cadmed">
     <div class="metro-cab">
-      <span>Metrónomo</span>
+      <span>Cadencia medida</span>
       <div class="vistas">
-        <button id="bVerMetro" class="metro-btn">Mostrar</button>
-        <button id="bMetro" class="metro-btn">Apagado</button>
+        <button id="bVerCad" class="metro-btn">Mostrar</button>
+        <button id="bMedir" class="metro-btn">Medir</button>
       </div>
     </div>
-    <div class="metro-ctl">
-      <button class="cad" data-d="-5">−5</button>
-      <div class="cad-val"><b id="cadencia">170</b><span>pasos/min</span></div>
-      <button class="cad" data-d="5">+5</button>
+    <div class="cad-cuerpo">
+      <div class="grande cad3">
+        <div class="dato"><b id="cadMic">–</b><span>micrófono (ppm)</span></div>
+        <div class="dato"><b id="cadAcc">–</b><span>acelerómetro (ppm)</span></div>
+        <div class="dato"><b id="cadBandaV">–</b><span>banda (ppm)</span></div>
+      </div>
+      <div id="cadInfo" class="sub">Toca «Medir» o inicia un plan: se activan el micrófono y el acelerómetro del teléfono.</div>
+      <div id="cadCorr" class="sub" style="white-space:pre-line"></div>
+      <canvas id="cadGraf"></canvas>
+      <div class="sub">Verde: golpes del micrófono (los puntos son pisadas detectadas). Naranja: vibración del acelerómetro. Últimos 6 s.</div>
+      <div class="fila2">
+        <button id="bCsv">Descargar datos (CSV)</button>
+        <button id="bCsvBorrar">Borrar datos</button>
+      </div>
     </div>
-    <label>Volumen <input type="range" id="volumen" min="0" max="1" step="0.05" value="0.6" style="flex:1"></label>
   </div>
 
   <div class="panel">
@@ -179,7 +189,7 @@
       <select id="selEntreno" style="flex:1; min-width:0"><option value="">Carga un listado .txt</option></select>
     </div>
 
-    <label for="plan">Plan: una línea por tramo con duración, velocidad en km/h y, si quieres, cadencia para el metrónomo. Duración por tiempo («5:00», «2min», «90s») o por distancia («1.5km», «800m»). Lo que va después de # es una nota que se muestra durante el tramo.</label>
+    <label for="plan">Plan: una línea por tramo con duración, velocidad en km/h y, si quieres, una cadencia objetivo (solo como referencia para comparar con la medida). Duración por tiempo («5:00», «2min», «90s») o por distancia («1.5km», «800m»). Lo que va después de # es una nota que se muestra durante el tramo.</label>
     <div class="cargar">
       <label for="archivo" class="btn-archivo">Cargar archivo .txt (plan o listado)</label>
       <input type="file" id="archivo" accept=".txt,text/plain" hidden>
@@ -193,6 +203,7 @@
 7:00 8.3 165</textarea>
     <label style="margin-top:8px"><input type="checkbox" id="autoStop"> Detener la banda al terminar el plan</label>
     <label><input type="checkbox" id="alertaTramo" checked> Pitar cada segundo en los últimos 5 s de cada tramo</label>
+    <label>Volumen de los pitidos <input type="range" id="volumen" min="0" max="1" step="0.05" value="0.6" style="flex:1"></label>
   </div>
 
   <div class="panel cuenta">
@@ -285,7 +296,7 @@ const dormir = ms => new Promise(r => setTimeout(r, ms));
 let dispHR = null, hrConectada = false, hrQuiere = false;
 let hrActual = null, hrSum = 0, hrN = 0, hrMax = 0;         // FC del registro del entreno (durante carrera)
 let bSum = 0, bN = 0, bMax = 0;                             // sesión de la banda (panel, sin depender de la caminadora)
-let rrBuf = [], hrvActual = null, cadBanda = null, zancadaBanda = null, bateria = null, contacto = null, carBat = null;
+let rrBuf = [], hrvActual = null, velBanda = null, cadBanda = null, zancadaBanda = null, bateria = null, contacto = null, carBat = null;
 
 // Cola de escritura: un mensaje a la vez, paquete por paquete con confirmación
 function enviar(m) {
@@ -479,6 +490,7 @@ function armar() {
     }
   }
   asegurarAudio();   // el navegador solo permite sonido tras tocar un botón
+  if (!midiendo) toggleMedir();   // medir cadencia durante el plan
   armado = true;
   estado("Mantén presionado START en la consola", "esp");
   log(`Plan de ${plan.length} tramos listo. Esperando START…`);
@@ -518,7 +530,6 @@ function siguienteTramo() {
   const t = plan[tramoIdx];
   tramoIniMs = activoMs; tramoIniKm = distKm;
   log(`Tramo ${tramoIdx + 1}: ${durTexto(t)} a ${t.vel.toFixed(1)} km/h` + (t.cad ? `, ${t.cad} pasos/min` : "") + (t.nota ? ` · ${t.nota}` : ""));
-  if (t.cad) { fijarCadencia(t.cad); if (!metroOn) metronomo(true); }
   fijarVelocidad(t.vel);
 }
 
@@ -589,18 +600,12 @@ function porPasos() {
   }, 450);
 }
 
-// ───────────── Metrónomo ─────────────
+// ───────────── Ajustes y sonido ─────────────
 const CAD_MIN = 60, CAD_MAX = 240;
-let metroOn = false, cadencia = 170, audioCtx = null, sigBeat = 0, metroTimer = null;
+let audioCtx = null;
 
 function guardarAjuste(k, v) { try { localStorage.setItem(k, v); } catch {} }
 function leerAjuste(k) { try { return localStorage.getItem(k); } catch { return null; } }
-
-function fijarCadencia(c) {
-  cadencia = Math.min(CAD_MAX, Math.max(CAD_MIN, Math.round(c)));
-  $("cadencia").textContent = cadencia;
-  guardarAjuste("cadencia", cadencia);
-}
 
 function asegurarAudio() {
   audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
@@ -622,33 +627,249 @@ function tono(freq, dur, t) {
   osc.start(t); osc.stop(t + dur + 0.01);
 }
 
-function clic(t) {
-  tono(1500, 0.04, t);
-  // destello visual en el número de cadencia
-  const espera = Math.max(0, (t - audioCtx.currentTime) * 1000);
-  setTimeout(() => { const el = $("cadencia").parentElement; el.classList.add("pulso");
-    setTimeout(() => el.classList.remove("pulso"), 90); }, espera);
-}
+// ───────────── Cadencia medida: micrófono, acelerómetro y banda ─────────────
+// Micrófono: filtro de 40 a 200 Hz (golpe de la pisada) → energía cada 10 ms → realce de golpes.
+// Acelerómetro: magnitud de la aceleración del teléfono → se quita la gravedad → valor cada 10 ms.
+// Las dos señales se analizan igual: autocorrelación de los últimos 8 s; el retardo dominante
+// entre 100 y 230 pasos/min es la cadencia. "conf" (0 a 1) es qué tan marcado es ese ritmo.
+const FS_ENV = 100, VENTANA = 8 * FS_ENV, MAXB = 12 * FS_ENV, PPM_MIN = 100, PPM_MAX = 230, CONF_MIN = 0.25;
+let midiendo = false, micStream = null, micFuente = null, micNodo = null, micMudo = null, workletListo = false;
+let envMic = [], envAcc = [], accMedia = null, accUlt = null, accVal = 0;
+let cadMicV = null, confMic = 0, cadAccV = null, confAcc = 0;
+let datosCad = [];                                   // una fila por segundo, para el CSV
+let acum = { m: 0, nm: 0, a: 0, na: 0, b: 0, nb: 0 };   // promedios del tramo en curso
 
-// Programa los clics con 0,1 s de anticipación para que el ritmo sea exacto
-function programar() {
-  if (!metroOn || pausado) { sigBeat = audioCtx.currentTime + 0.05; return; }
-  while (sigBeat < audioCtx.currentTime + 0.1) {
-    clic(sigBeat);
-    sigBeat += 60 / cadencia;
+const WORKLET = `class Energia extends AudioWorkletProcessor {
+  constructor() { super(); this.s = 0; this.n = 0; this.paso = Math.round(sampleRate / ${FS_ENV}); }
+  process(ins) {
+    const x = ins[0] && ins[0][0];
+    if (x) for (let i = 0; i < x.length; i++) {
+      this.s += x[i] * x[i];
+      if (++this.n >= this.paso) { this.port.postMessage(Math.sqrt(this.s / this.n)); this.s = 0; this.n = 0; }
+    }
+    return true;
   }
 }
+registerProcessor("energia", Energia);`;
 
-function metronomo(encender) {
-  metroOn = encender;
-  if (encender) {
-    asegurarAudio();
-    sigBeat = audioCtx.currentTime + 0.05;
-    clearInterval(metroTimer);
-    metroTimer = setInterval(programar, 25);
-  } else clearInterval(metroTimer);
-  $("bMetro").textContent = encender ? "Encendido" : "Apagado";
-  $("bMetro").classList.toggle("on", encender);
+function recortar(b) { if (b.length > MAXB) b.splice(0, b.length - MAXB); }
+
+// Realce de golpes: lo que la energía sube sobre su promedio de los últimos 150 ms
+function golpesDe(env) {
+  const o = new Array(env.length).fill(0);
+  let s = 0;
+  for (let i = 0; i < env.length; i++) {
+    s += env[i]; if (i >= 15) s -= env[i - 15];
+    const media = s / Math.min(i + 1, 15);
+    o[i] = Math.max(0, env[i] - media);
+  }
+  return o;
+}
+
+function estimarCadencia(x) {
+  const N = x.length;
+  if (N < 4 * FS_ENV) return null;
+  let m = 0; for (const v of x) m += v; m /= N;
+  const y = x.map(v => v - m);
+  let r0 = 0; for (const v of y) r0 += v * v;
+  if (r0 <= 1e-12) return null;
+  const lagMin = Math.floor(60 * FS_ENV / PPM_MAX), lagMax = Math.ceil(60 * FS_ENV / PPM_MIN);
+  const r = new Float64Array(lagMax + 2);
+  for (let L = Math.floor(lagMin / 2) - 1; L <= lagMax + 1; L++) {
+    let s = 0; for (let i = L; i < N; i++) s += y[i] * y[i - L];
+    r[L] = s / r0;
+  }
+  let best = -1, bL = 0;
+  for (let L = lagMin; L <= lagMax; L++) if (r[L] > r[L - 1] && r[L] >= r[L + 1] && r[L] > best) { best = r[L]; bL = L; }
+  if (!bL) return null;
+  // Si a la mitad del retardo también hay un pico fuerte, ese es el paso (el otro era la zancada)
+  const h = Math.round(bL / 2);
+  if (h >= lagMin) {
+    let hb = h; for (const k of [h - 1, h + 1]) if (r[k] > r[hb]) hb = k;
+    if (r[hb] > 0.5 * best && r[hb] >= r[hb - 1] && r[hb] >= r[hb + 1]) { bL = hb; best = r[hb]; }
+  }
+  const a = r[bL - 1], b = r[bL], c = r[bL + 1], den = a - 2 * b + c;
+  const d = den ? Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den)) : 0;
+  return { ppm: 60 * FS_ENV / (bL + d), conf: best };
+}
+
+function alMovimiento(e) {
+  const g = e.accelerationIncludingGravity || e.acceleration;
+  if (!g || g.x == null) return;
+  const mag = Math.hypot(g.x, g.y, g.z);
+  accMedia = accMedia == null ? mag : accMedia + 0.02 * (mag - accMedia);   // gravedad y deriva
+  accVal = Math.abs(mag - accMedia);
+  const idx = Math.floor(performance.now() / (1000 / FS_ENV));
+  if (accUlt == null || idx - accUlt > FS_ENV) accUlt = idx - 1;
+  for (; accUlt < idx; accUlt++) envAcc.push(accVal);   // remuestreo a 100 Hz
+  recortar(envAcc);
+}
+
+async function abrirMicrofono() {
+  asegurarAudio();
+  if (!audioCtx.audioWorklet) throw new Error("este navegador no tiene AudioWorklet");
+  micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  if (!workletListo) {
+    const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));
+    await audioCtx.audioWorklet.addModule(url);
+    workletListo = true;
+  }
+  micFuente = audioCtx.createMediaStreamSource(micStream);
+  const hp = new BiquadFilterNode(audioCtx, { type: "highpass", frequency: 40 });
+  const lp = new BiquadFilterNode(audioCtx, { type: "lowpass", frequency: 200 });
+  micNodo = new AudioWorkletNode(audioCtx, "energia");
+  micNodo.port.onmessage = ev => { envMic.push(ev.data); recortar(envMic); };
+  micMudo = new GainNode(audioCtx, { gain: 0 });   // el nodo debe llegar a la salida para procesarse; sin sonido
+  micFuente.connect(hp).connect(lp).connect(micNodo).connect(micMudo).connect(audioCtx.destination);
+}
+
+async function toggleMedir() {
+  if (midiendo) { pararMedicion(); return; }
+  midiendo = true; envMic = []; envAcc = []; accMedia = null; accUlt = null;
+  botonMedir();
+  try {
+    if (typeof DeviceMotionEvent !== "undefined") {
+      if (typeof DeviceMotionEvent.requestPermission === "function") await DeviceMotionEvent.requestPermission().catch(() => {});
+      window.addEventListener("devicemotion", alMovimiento);
+    }
+  } catch {}
+  try { await abrirMicrofono(); log("Medición de cadencia: micrófono y acelerómetro activos"); }
+  catch (e) { log("Micrófono no disponible (" + e.message + "): se mide solo con el acelerómetro y la banda"); }
+  setTimeout(() => { if (midiendo && !envAcc.length) log("El acelerómetro no envía datos en este navegador"); }, 3000);
+}
+
+function pararMedicion() {
+  midiendo = false;
+  window.removeEventListener("devicemotion", alMovimiento);
+  try { micFuente?.disconnect(); micNodo?.disconnect(); micMudo?.disconnect(); } catch {}
+  micStream?.getTracks().forEach(t => t.stop());
+  micStream = micFuente = micNodo = micMudo = null;
+  cadMicV = cadAccV = null; confMic = confAcc = 0;
+  botonMedir(); mostrarCad();
+  log(`Medición de cadencia detenida (${datosCad.length} s de datos para descargar)`);
+}
+
+function botonMedir() {
+  $("bMedir").textContent = midiendo ? "Detener" : "Medir";
+  $("bMedir").classList.toggle("on", midiendo);
+}
+
+function mostrarCad() {
+  const pone = (id, v, conf) => { const el = $(id); el.textContent = v == null ? "–" : Math.round(v); el.classList.toggle("baja", v != null && conf < 0.4); };
+  pone("cadMic", cadMicV, confMic); pone("cadAcc", cadAccV, confAcc); pone("cadBandaV", cadBanda, 1);
+  if (!midiendo) { $("cadInfo").textContent = "Toca «Medir» o inicia un plan: se activan el micrófono y el acelerómetro del teléfono."; return; }
+  const p = [];
+  const obj = enMarcha && tramoIdx >= 0 ? plan[tramoIdx]?.cad : null;
+  if (obj) p.push(`objetivo del tramo ${obj} ppm`);
+  const ref = cadMicV ?? cadAccV ?? cadBanda;
+  if (ref && velReal > 0.5) p.push(`zancada ${(velReal / 3.6 * 60 / ref).toFixed(2)} m`);
+  p.push(`señal mic ${Math.round(confMic * 100)}% · acel ${Math.round(confAcc * 100)}%`);
+  if (velBanda != null) p.push(`velocidad banda ${velBanda.toFixed(1)} km/h vs caminadora ${velReal.toFixed(1)}`);
+  $("cadInfo").textContent = p.join(" · ");
+  mostrarCorrelacion();
+}
+
+// Cada segundo: estimar, mostrar, registrar
+setInterval(() => {
+  if (!midiendo) return;
+  const rm = estimarCadencia(golpesDe(envMic.slice(-VENTANA)));
+  const ra = estimarCadencia(envAcc.slice(-VENTANA));
+  cadMicV = rm && rm.conf >= CONF_MIN ? rm.ppm : null; confMic = rm ? Math.max(0, rm.conf) : 0;
+  cadAccV = ra && ra.conf >= CONF_MIN ? ra.ppm : null; confAcc = ra ? Math.max(0, ra.conf) : 0;
+  mostrarCad();
+  const r1 = v => v == null ? null : Math.round(v * 10) / 10;
+  const ref = cadMicV ?? cadAccV ?? cadBanda;
+  datosCad.push({
+    hora: new Date().toISOString(), t: enMarcha ? Math.round(activoMs / 1000) : null,
+    tramo: enMarcha && tramoIdx >= 0 ? tramoIdx + 1 : null, vel: velReal,
+    mic: r1(cadMicV), cm: +confMic.toFixed(2), acc: r1(cadAccV), ca: +confAcc.toFixed(2),
+    banda: cadBanda, vb: velBanda != null ? +velBanda.toFixed(2) : null, fc: hrActual, z: ref && velReal > 0.5 ? +(velReal / 3.6 * 60 / ref).toFixed(3) : null,
+  });
+  if (corriendo()) {
+    if (cadMicV != null) { acum.m += cadMicV; acum.nm++; }
+    if (cadAccV != null) { acum.a += cadAccV; acum.na++; }
+    if (cadBanda != null) { acum.b += cadBanda; acum.nb++; }
+  }
+}, 1000);
+
+// Promedios del tramo que se cierra (para el historial) y reinicio
+function promediosTramo() {
+  const r = {
+    cadMic: acum.nm ? Math.round(acum.m / acum.nm) : null,
+    cadAcel: acum.na ? Math.round(acum.a / acum.na) : null,
+    cadBanda: acum.nb ? Math.round(acum.b / acum.nb) : null,
+  };
+  acum = { m: 0, nm: 0, a: 0, na: 0, b: 0, nb: 0 };
+  return r;
+}
+
+// Correlación de la sesión (filas de 1 s): cadencia contra velocidad de la banda HRM y de la caminadora
+function pearson(pares) {
+  const n = pares.length; if (n < 20) return null;
+  let sx = 0, sy = 0; for (const [x, y] of pares) { sx += x; sy += y; }
+  const mx = sx / n, my = sy / n; let sxy = 0, sxx = 0, syy = 0;
+  for (const [x, y] of pares) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; syy += (y - my) ** 2; }
+  if (!sxx || !syy) return null;
+  return { r: sxy / Math.sqrt(sxx * syy), pend: sxy / sxx, b: my - sxy / sxx * mx, n };
+}
+function mostrarCorrelacion() {
+  const cad = d => d.mic ?? d.acc ?? d.banda;
+  const filas = datosCad.filter(d => cad(d) != null && d.vel > 0.5);
+  const cb = pearson(filas.filter(d => d.vb != null).map(d => [cad(d), d.vb]));
+  const cc = pearson(filas.map(d => [cad(d), d.vel]));
+  const bc = pearson(datosCad.filter(d => d.vb != null && d.vel > 0.5).map(d => [d.vel, d.vb]));
+  const t = [];
+  if (cb) t.push(`cadencia ↔ vel. banda: r = ${cb.r.toFixed(2)} (+1 ppm ≈ ${(cb.pend).toFixed(3)} km/h, n = ${cb.n} s)`);
+  if (cc) t.push(`cadencia ↔ vel. caminadora: r = ${cc.r.toFixed(2)} (+1 ppm ≈ ${(cc.pend).toFixed(3)} km/h)`);
+  if (bc) t.push(`la banda lee ${bc.pend.toFixed(2)} × caminadora ${bc.b >= 0 ? "+" : "−"} ${Math.abs(bc.b).toFixed(2)} km/h (r = ${bc.r.toFixed(2)})`);
+  $("cadCorr").textContent = t.length ? t.join("\n") : "La correlación aparece después de unos 20 s con cadencia y velocidad (hace falta cambiar de velocidad para que sea útil).";
+}
+
+// Gráfica de los últimos 6 s
+function dibujarCad() {
+  const cv = $("cadGraf");
+  if (!cv || document.querySelector(".cadmed")?.classList.contains("plegado")) return;
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (!W) return;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const c = cv.getContext("2d");
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  const n = 6 * FS_ENV;
+  const linea = (datos, color, y0, alto) => {
+    if (datos.length < 2) return null;
+    const max = Math.max(...datos) || 1;
+    c.strokeStyle = color; c.lineWidth = 1.5; c.beginPath();
+    datos.forEach((v, i) => { const x = W - (datos.length - 1 - i) * W / n, y = y0 + alto - v / max * alto; i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    c.stroke();
+    return max;
+  };
+  const om = golpesDe(envMic.slice(-n - 15)).slice(-n);
+  const maxM = linea(om, "#2fbf8f", 4, H / 2 - 8);
+  linea(envAcc.slice(-n), "#e0a030", H / 2 + 4, H / 2 - 8);
+  if (maxM) {   // pisadas detectadas: picos sobre media + 2 desviaciones, separados por al menos 250 ms
+    let m = 0; for (const v of om) m += v; m /= om.length;
+    let sd = 0; for (const v of om) sd += (v - m) ** 2; sd = Math.sqrt(sd / om.length);
+    c.fillStyle = "#e8eaee"; let ult = -99;
+    for (let i = 1; i < om.length - 1; i++) {
+      if (om[i] > m + 2 * sd && om[i] >= om[i - 1] && om[i] >= om[i + 1] && i - ult >= 25) {
+        ult = i; const x = W - (om.length - 1 - i) * W / n;
+        c.beginPath(); c.arc(x, 4 + (H / 2 - 8) * (1 - om[i] / maxM), 3, 0, 7); c.fill();
+      }
+    }
+  }
+}
+setInterval(() => { if (midiendo) dibujarCad(); }, 100);
+
+function descargarCSV() {
+  if (!datosCad.length) { alert("Todavía no hay datos de cadencia. Toca «Medir» o inicia un plan."); return; }
+  const cab = "hora,seg_activo,tramo,vel_caminadora_kmh,vel_banda_kmh,cad_mic,conf_mic,cad_acel,conf_acel,cad_banda,fc,zancada_m";
+  const filas = datosCad.map(d => [d.hora, d.t, d.tramo, d.vel, d.vb, d.mic, d.cm, d.acc, d.ca, d.banda, d.fc, d.z].map(v => v ?? "").join(","));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([[cab, ...filas].join("\n")], { type: "text/csv" }));
+  a.download = `cadencia-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
 // ───────────── Cargar plan desde archivo ─────────────
@@ -679,7 +900,6 @@ $("archivo").addEventListener("change", async e => {
 async function detener() {
   if (!conectada || deteniendo) return;
   deteniendo = true; clearInterval(pasoTimer); velObjetivo = null;
-  if (metroOn) metronomo(false);
   $("restaBox").hidden = true;
   estado("Deteniendo…", "esp"); log("Deteniendo la banda");
   await enviar(msgEstado(0x03));
@@ -699,7 +919,6 @@ function finalizarLocal(motivo = "detenido en la caminadora") {
   $("restaBox").hidden = true; $("tramo").textContent = "Sin plan en curso";
   if (conectada) estado("Conectada, lista", "ok");
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
-  if (metroOn) metronomo(false);
   botones();
 }
 
@@ -749,7 +968,7 @@ setInterval(() => {
   // Muestra para el historial cada 10 s
   if (registro && corriendo() && activoMs - ultimaMuestraReg >= 10000) {
     ultimaMuestraReg = activoMs;
-    registro.muestras.push({ t: Math.round(activoMs / 1000), v: velReal, km: +distKm.toFixed(3) });
+    registro.muestras.push({ t: Math.round(activoMs / 1000), v: velReal, km: +distKm.toFixed(3), cm: cadMicV != null ? Math.round(cadMicV) : null, ca: cadAccV != null ? Math.round(cadAccV) : null, cb: cadBanda, vb: velBanda != null ? +velBanda.toFixed(2) : null });
   }
   // Guardado continuo del avance, cada 5 s
   if (enMarcha && ahora - ultimoGuardado >= 5000) { ultimoGuardado = ahora; guardarSesion(); }
@@ -788,7 +1007,7 @@ function guardarSesion() {
   const s = {
     guardado: Date.now(), plan: $("plan").value, tramoIdx, tramoIniMs, tramoIniKm, activoMs, distKm,
     velObjetivo: velObjetivo ?? (plan[tramoIdx]?.vel ?? null), pausado, registro, ultimaMuestraReg,
-    cadencia, metroOn, rutaSugerida,
+    rutaSugerida,
   };
   try { localStorage.setItem("sesionActiva", JSON.stringify(s)); } catch {}
 }
@@ -861,7 +1080,6 @@ async function continuarSesion(bandaAndando) {
   recuperada = null;
   log(`Entrenamiento continuado en el tramo ${tramoIdx + 1}, a ${distKm.toFixed(2)} km`);
   estado("En marcha", "ok");
-  if (s.metroOn) { fijarCadencia(s.cadencia); metronomo(true); }
   const vel = s.velObjetivo ?? plan[tramoIdx]?.vel;
   if (vel) setTimeout(() => fijarVelocidad(vel), 1500);
   pedirWakeLock();
@@ -876,7 +1094,7 @@ function cerrarTramo() {
   const ini = registro.tramos.reduce((a, x) => ({ s: a.s + x.segundos, km: a.km + x.km }), { s: 0, km: 0 });
   const t = plan[tramoIdx];
   registro.tramos.push({
-    n: tramoIdx + 1, plan: durTexto(t), vel: t.vel, cad: t.cad,
+    n: tramoIdx + 1, plan: durTexto(t), vel: t.vel, cad: t.cad, ...promediosTramo(),
     segundos: Math.round(activoMs / 1000 - ini.s), km: +(distKm - ini.km).toFixed(3),
   });
 }
@@ -1006,6 +1224,7 @@ window.addEventListener("pagehide", guardarSesion);
 function fmtDatosBanda() {
   const p = [];
   if (bN) p.push(`media/máx ${Math.round(bSum / bN)}/${bMax}`);
+  if (velBanda != null) p.push(`velocidad ${velBanda.toFixed(1)} km/h`);
   if (cadBanda != null) p.push(`cadencia ${cadBanda} ppm`);
   if (zancadaBanda != null) p.push(`zancada ${zancadaBanda.toFixed(2)} m`);
   if (bateria != null) p.push(`batería ${bateria}%`);
@@ -1054,6 +1273,7 @@ function alRecibirHR(e) {
 // RSC Measurement (0x2A53): flags + velocidad(1-2) + cadencia(3) + [zancada] + [distancia total]
 function alRecibirRSC(e) {
   const dv = e.target.value, flags = dv.getUint8(0);
+  velBanda = dv.getUint16(1, true) / 256 * 3.6;   // velocidad instantánea (1/256 m/s) → km/h
   cadBanda = dv.getUint8(3);
   if (flags & 0x01) zancadaBanda = dv.getUint16(4, true) / 100;   // longitud de zancada en metros
   fmtDatosBanda();
@@ -1099,7 +1319,7 @@ async function explorarBanda(gatt) {
 }
 // Si se cae, reintenta en silencio mientras el usuario la quiera conectada (hasta 2 min)
 async function hrDesconectado() {
-  hrConectada = false; hrActual = null; hrvActual = null; cadBanda = null; zancadaBanda = null; carBat = null; mostrarHR(); botonHR();
+  hrConectada = false; hrActual = null; hrvActual = null; velBanda = null; cadBanda = null; zancadaBanda = null; carBat = null; mostrarHR(); botonHR();
   if (!hrQuiere) { estadoHR("Banda desconectada", false); return; }
   estadoHR("Banda perdida, reconectando…", false);
   log("Se perdió la banda de FC");
@@ -1114,7 +1334,7 @@ async function toggleBanda() {
   if (hrQuiere) {                       // el usuario decide desconectar
     hrQuiere = false;
     try { dispHR?.gatt?.disconnect(); } catch {}
-    dispHR = null; hrConectada = false; hrActual = null; hrvActual = null; cadBanda = null; zancadaBanda = null;
+    dispHR = null; hrConectada = false; hrActual = null; hrvActual = null; velBanda = null; cadBanda = null; zancadaBanda = null;
     mostrarHR(); estadoHR("Banda desconectada", false); botonHR();
     return;
   }
@@ -1128,7 +1348,7 @@ async function toggleBanda() {
     return;
   }
   hrQuiere = true;
-  bSum = 0; bN = 0; bMax = 0; rrBuf = []; hrvActual = null; cadBanda = null; zancadaBanda = null; bateria = null; contacto = null;
+  bSum = 0; bN = 0; bMax = 0; rrBuf = []; hrvActual = null; velBanda = null; cadBanda = null; zancadaBanda = null; bateria = null; contacto = null;
   botonHR();
   dispHR.addEventListener("gattserverdisconnected", hrDesconectado);
   estadoHR("Conectando banda…", false);
@@ -1145,11 +1365,11 @@ revisarSesionPendiente();
 $("bArmar").onclick = armar;
 $("bDetener").onclick = detener;
 $("bPausa").onclick = () => pausado ? reanudar() : pausar();
-$("bMetro").onclick = () => metronomo(!metroOn);
-document.querySelectorAll(".cad").forEach(b => b.onclick = () => fijarCadencia(cadencia + parseFloat(b.dataset.d)));
+$("bMedir").onclick = toggleMedir;
+$("bCsv").onclick = descargarCSV;
+$("bCsvBorrar").onclick = () => { if (!datosCad.length || confirm(`¿Borrar ${datosCad.length} s de datos de cadencia?`)) { datosCad = []; log("Datos de cadencia borrados"); } };
 $("volumen").oninput = () => guardarAjuste("volumen", $("volumen").value);
-{ const c = parseInt(leerAjuste("cadencia")); if (c) fijarCadencia(c);
-  const v = leerAjuste("volumen"); if (v !== null) $("volumen").value = v; }
+{ const v = leerAjuste("volumen"); if (v !== null) $("volumen").value = v; }
 
 if (!navigator.bluetooth) {
   estado("Este navegador no tiene Web Bluetooth. Usa Chrome en Android.", "mal");
@@ -1158,7 +1378,7 @@ if (!navigator.bluetooth) {
 { const a = leerAjuste("alertaTramo"); if (a !== null) $("alertaTramo").checked = a === "1"; }
 $("alertaTramo").onchange = () => guardarAjuste("alertaTramo", $("alertaTramo").checked ? "1" : "0");
 
-// Paneles plegables: el mapa y el metrónomo inician ocultos; se recuerda la elección
+// Paneles plegables: el mapa y la cadencia inician ocultos; se recuerda la elección
 function plegar(sel, btnId, key, alMostrar) {
   const panel = document.querySelector(sel), btn = $(btnId);
   if (!panel || !btn) return;
@@ -1172,7 +1392,7 @@ function plegar(sel, btnId, key, alMostrar) {
   };
 }
 plegar(".mapa-panel", "bVerMapa", "mapaPlegado", () => setTimeout(() => window.mapaResize?.(), 80));
-plegar(".metro", "bVerMetro", "metroPlegado");
+plegar(".cadmed", "bVerCad", "cadPlegado", dibujarCad);
 </script>
 
 <script>
