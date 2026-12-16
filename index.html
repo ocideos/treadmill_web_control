@@ -35,8 +35,16 @@
   .resta span { color: var(--muted); font-size: 13px; }
   .resta.pausa b { color: var(--warn); }
   .lectura { display: grid; gap: 10px; }
-  .lectura .tit { font-weight: 600; }
-  .leyenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+  .lect-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .lect-cab .tit { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; }
+  .lect-cab .tit.ok { color: var(--accent); }
+  .leyenda { display: flex; gap: 9px; font-size: 11.5px; white-space: nowrap; }
+  .leyenda > span { display: inline-flex; align-items: center; gap: 4px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .tit .dot { width: 11px; height: 11px; }
+  .dot.cam { background: var(--cam); } .dot.banda { background: var(--banda); } .dot.otro { background: var(--otro); }
+  .dot.ok { background: var(--accent); } .dot.esp { background: var(--warn); }
+  #estadoLinea { color: var(--warn); font-size: 14px; }
   .src-cam { color: var(--cam); } .src-banda { color: var(--banda); } .src-otro { color: var(--otro); }
   .sec { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
   .sec .dato b { font-size: 32px; }
@@ -45,8 +53,8 @@
   .lect-graf { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
   .lect-graf.plegado .graf-cuerpo { display: none; }
   .graf-cuerpo { display: grid; gap: 8px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { width: auto; padding: 6px 12px; font-size: 13px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); }
+  .chips { display: flex; flex-wrap: nowrap; gap: 5px; overflow-x: auto; }
+  .chip { width: auto; flex: none; padding: 6px 10px; font-size: 12.5px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); }
   .chip.on { color: #0f1115; font-weight: 600; }
   .chip:disabled { opacity: .35; }
   .eje { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
@@ -98,7 +106,7 @@
     main { max-width: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px; }
     main > * { order: 1; width: 100%; }
     #metricas { order: 0; grid-template-columns: 1fr 1fr; gap: 8px 16px; align-items: start; }
-    #metricas > .metro-cab, #metricas > .estado, #metricas > .leyenda { grid-column: 1 / -1; }
+    #metricas > .lect-cab, #metricas > #estadoLinea { grid-column: 1 / -1; }
     #metricas .lect-graf { border-top: 0; padding-top: 0; }
     #metricas:has(.lect-graf.plegado) .lect-datos,
     #metricas:has(.lect-graf.plegado) .lect-graf { grid-column: 1 / -1; }
@@ -119,12 +127,15 @@
   </div>
 
   <div class="panel lectura" id="metricas">
-    <div class="metro-cab">
-      <span class="tit">Lectura de datos</span>
-      <button id="bMedir" class="metro-btn">Medir</button>
+    <div class="lect-cab">
+      <span class="tit" id="titLect"><i id="dotTit" class="dot cam"></i>Lectura de datos</span>
+      <span class="leyenda">
+        <span class="src-cam"><i id="dotCam" class="dot cam"></i>caminadora</span>
+        <span class="src-banda"><i id="dotHrm" class="dot banda"></i>HRM</span>
+        <span class="src-otro"><i id="dotSen" class="dot otro"></i>sensores</span>
+      </span>
     </div>
-    <div class="estado"><div id="punto" class="punto"></div><span id="estado">Desconectada</span></div>
-    <div class="leyenda"><span class="src-cam">● caminadora</span><span class="src-banda">● banda</span><span class="src-otro">● otros sensores</span></div>
+    <div id="estadoLinea" hidden><span id="estado">Desconectada</span></div>
 
     <div class="lect-datos">
       <div class="grande">
@@ -140,12 +151,11 @@
 
       <div class="grande sec">
         <div class="dato"><b id="hr" class="src-banda">–</b><span>lat/min</span></div>
-        <div class="dato"><b id="cadBandaV" class="src-banda">–</b><span>cadencia banda (ppm)</span></div>
+        <div class="dato"><b id="cadBandaV" class="src-banda">–</b><span>cadencia HRM (ppm)</span></div>
         <div class="dato"><b id="cadMic" class="src-otro">–</b><span>cadencia micrófono (ppm)</span></div>
         <div class="dato" id="ambBox" hidden><b id="amb" class="src-otro">–</b><span id="ambEtq">°C · % humedad</span></div>
       </div>
       <div id="bandaDatos" class="sub"></div>
-      <div id="bandaEstado" class="sub">Banda sin conectar</div>
       <div id="cadInfo" class="sub"></div>
       <div id="cadCorr" class="sub" style="white-space:pre-line"></div>
     </div>
@@ -303,13 +313,31 @@ function log(t) {
   const h = new Date().toLocaleTimeString("es", { hour12: false });
   const el = $("log"); el.textContent = `${h}  ${t}\n` + el.textContent;
 }
-function estado(t, clase) { $("estado").textContent = t; $("punto").className = "punto " + (clase || ""); }
+// Los estados de rutina no se escriben en pantalla: la conexión la indican los puntos del encabezado.
+// Solo se muestran los avisos que piden hacer algo (START, deteniendo, errores).
+const ESTADO_RUTINA = /^(Desconectada|Conectada, lista|En marcha|En pausa|Conectando…|Reconectando…)$/;
+function estado(t, clase) {
+  $("estado").textContent = t;
+  $("estadoLinea").hidden = ESTADO_RUTINA.test(t);
+  indicadores();
+}
+// Puntos del encabezado: color de su fuente sin conexión, verde conectado (amarillo si la caminadora reconecta)
+function indicadores() {
+  try {
+    $("titLect").classList.toggle("ok", conectada);
+    $("dotTit").className = "dot " + (conectada ? "ok" : reconectando ? "esp" : "cam");
+    $("dotCam").className = "dot " + (conectada ? "ok" : reconectando ? "esp" : "cam");
+    $("dotHrm").className = "dot " + (hrConectada ? "ok" : "banda");
+    $("dotSen").className = "dot " + (midiendo || ambTemp != null ? "ok" : "otro");
+  } catch {}
+}
 const dormir = ms => new Promise(r => setTimeout(r, ms));
 
 // Banda de frecuencia cardíaca (estándar BLE Heart Rate), conexión aparte de la caminadora
 let dispHR = null, hrConectada = false, hrQuiere = false;
 let hrActual = null, hrSum = 0, hrN = 0, hrMax = 0;         // FC del registro del entreno (durante carrera)
 let bSum = 0, bN = 0, bMax = 0;                             // sesión de la banda (panel, sin depender de la caminadora)
+let ambTemp = null, ambHum = null;                 // sensor ambiental (llega con el sensor de la banda)
 let velBanda = null, cadBanda = null, zancadaBanda = null, bateria = null, contacto = null, carBat = null;
 
 // Cola de escritura: un mensaje a la vez, paquete por paquete con confirmación
@@ -505,7 +533,7 @@ function armar() {
     }
   }
   asegurarAudio();   // el navegador solo permite sonido tras tocar un botón
-  if (!midiendo) toggleMedir();   // medir cadencia durante el plan
+  iniciarMic();
   armado = true;
   estado("Mantén presionado START en la consola", "esp");
   log(`Plan de ${plan.length} tramos listo. Esperando START…`);
@@ -725,33 +753,27 @@ async function abrirMicrofono() {
   micFuente.connect(hp).connect(lp).connect(micNodo).connect(micMudo).connect(audioCtx.destination);
 }
 
-async function toggleMedir() {
-  if (midiendo) { pararMedicion(); return; }
-  midiendo = true; envMic = [];
-  botonMedir();
-  try { await abrirMicrofono(); log("Medición de cadencia: micrófono activo"); }
-  catch (e) { log("Micrófono no disponible (" + e.message + "): se mide solo con la banda"); }
+// La lectura de cadencia por micrófono está siempre activa. Si el navegador pide un toque
+// antes de dar audio o permiso, se completa con el primer toque en la pantalla.
+let micIntentando = false;
+async function iniciarMic() {
+  if (midiendo || micIntentando) return;
+  micIntentando = true;
+  try {
+    await abrirMicrofono();
+    midiendo = true; envMic = [];
+    log("Lectura de cadencia por micrófono activa");
+  } catch (e) {
+    log("Micrófono no disponible (" + e.message + ")");
+    addEventListener("pointerdown", () => iniciarMic(), { once: true });
+  } finally { micIntentando = false; }
+  if (audioCtx && audioCtx.state !== "running") addEventListener("pointerdown", () => audioCtx.resume(), { once: true });
+  indicadores();
 }
-
-function pararMedicion() {
-  midiendo = false;
-  try { micFuente?.disconnect(); micNodo?.disconnect(); micMudo?.disconnect(); } catch {}
-  micStream?.getTracks().forEach(t => t.stop());
-  micStream = micFuente = micNodo = micMudo = null;
-  cadMicV = null; confMic = 0;
-  botonMedir(); mostrarCad();
-  log("Medición de cadencia detenida");
-}
-
-function botonMedir() {
-  $("bMedir").textContent = midiendo ? "Detener" : "Medir";
-  $("bMedir").classList.toggle("on", midiendo);
-}
-
 function mostrarCad() {
   const pone = (id, v, conf) => { const el = $(id); el.textContent = v == null ? "–" : Math.round(v); el.classList.toggle("baja", v != null && conf < 0.4); };
   pone("cadMic", cadMicV, confMic); pone("cadBandaV", cadBanda, 1);
-  if (!midiendo) { $("cadInfo").textContent = "Toca «Medir» o inicia un plan para medir la cadencia con el micrófono."; return; }
+  if (!midiendo) { $("cadInfo").textContent = ""; return; }
   const p = [];
   const obj = enMarcha && tramoIdx >= 0 ? plan[tramoIdx]?.cad : null;
   if (obj) p.push(`objetivo del tramo ${obj} ppm`);
@@ -766,7 +788,6 @@ function mostrarCad() {
 // Cada segundo: estimar la cadencia, mostrar, alimentar el gráfico y guardar en el entrenamiento
 const SEG_GRAF = 8 * 60;                        // ventana del gráfico: 8 min de muestras de 1 s
 let hist = [];                                  // últimas 8 min (siempre, con o sin entrenamiento)
-let ambTemp = null, ambHum = null;              // sensor ambiental (llega con el sensor de la banda)
 const CAMPOS_SERIE = ["t", "v", "vb", "cm", "cb", "fc", "temp", "hum"];
 setInterval(() => {
   if (midiendo) {
@@ -793,7 +814,7 @@ setInterval(() => {
     if (cadMicV != null) { acum.m += cadMicV; acum.nm++; }
     if (cadBanda != null) { acum.b += cadBanda; acum.nb++; }
   }
-  dibujarGraf();
+  dibujarGraf(); indicadores();
 }, 1000);
 
 // Promedios del tramo que se cierra (para el historial) y reinicio
@@ -825,18 +846,18 @@ function mostrarCorrelacion() {
   if (cb) t.push(`cadencia ↔ vel. banda: r = ${cb.r.toFixed(2)} (+1 ppm ≈ ${(cb.pend).toFixed(3)} km/h, n = ${cb.n} s)`);
   if (cc) t.push(`cadencia ↔ vel. caminadora: r = ${cc.r.toFixed(2)} (+1 ppm ≈ ${(cc.pend).toFixed(3)} km/h)`);
   if (bc) t.push(`la banda lee ${bc.pend.toFixed(2)} × caminadora ${bc.b >= 0 ? "+" : "−"} ${Math.abs(bc.b).toFixed(2)} km/h (r = ${bc.r.toFixed(2)})`);
-  $("cadCorr").textContent = t.length ? t.join("\n") : "La correlación aparece después de unos 20 s con cadencia y velocidad (hace falta cambiar de velocidad para que sea útil).";
+  $("cadCorr").textContent = t.join("\n");
 }
 
 // Gráfico de los últimos 8 min: una franja por serie elegida, cada una con su propia escala.
 // Para sumar un sensor nuevo basta con agregarlo aquí y llenar su campo en el muestreo de 1 s.
 const SERIES = [
-  { id: "cm",   nombre: "Cadencia micrófono", unidad: "ppm",     color: "#ffb74d" },
-  { id: "fc",   nombre: "Latidos",            unidad: "lat/min", color: "#ff6b6b" },
-  { id: "cb",   nombre: "Cadencia banda",     unidad: "ppm",     color: "#ff9e80" },
-  { id: "v",    nombre: "Velocidad",          unidad: "km/h",    color: "#4fc3f7" },
-  { id: "temp", nombre: "Temperatura",        unidad: "°C",      color: "#ffd180", sensor: () => ambTemp != null },
-  { id: "hum",  nombre: "Humedad",            unidad: "%",       color: "#ffe0b2", sensor: () => ambHum != null },
+  { id: "cm",   corto: "cad. mic", nombre: "Cadencia micrófono", unidad: "ppm",     color: "#ffb74d" },
+  { id: "fc",   corto: "HR",       nombre: "Latidos",            unidad: "lat/min", color: "#ff6b6b" },
+  { id: "cb",   corto: "cad. HRM", nombre: "Cadencia HRM",       unidad: "ppm",     color: "#ff9e80" },
+  { id: "v",    corto: "km/h",     nombre: "Velocidad",          unidad: "km/h",    color: "#4fc3f7" },
+  { id: "temp", corto: "T",        nombre: "Temperatura",        unidad: "°C",      color: "#ffd180", sensor: () => ambTemp != null },
+  { id: "hum",  corto: "RH%",      nombre: "Humedad relativa",   unidad: "%",       color: "#ffe0b2", sensor: () => ambHum != null },
 ];
 let elegidas = (() => { try { return JSON.parse(localStorage.getItem("seriesGraf")) || ["cm", "fc"]; } catch { return ["cm", "fc"]; } })();
 function chipsSeries() {
@@ -844,7 +865,8 @@ function chipsSeries() {
   for (const se of SERIES) {
     const b = document.createElement("button"), on = elegidas.includes(se.id), hay = !se.sensor || se.sensor();
     b.className = "chip" + (on && hay ? " on" : "");
-    b.textContent = se.nombre + (hay ? "" : " (sin sensor)");
+    b.textContent = se.corto;
+    b.title = se.nombre + (hay ? "" : " (sin sensor)");
     b.disabled = !hay;
     if (on && hay) { b.style.background = se.color; b.style.borderColor = se.color; }
     b.onclick = () => {
@@ -957,6 +979,7 @@ const fmt = s => {
 };
 
 function botones() {
+  indicadores();
   $("selEntreno").disabled = enMarcha || armado;
   $("bConectar").disabled = conectada || reconectando;
   $("bConectar").textContent = conectada ? "Caminadora ✓" : reconectando ? "Reconectando…" : recuperada ? "Conectar y continuar" : "Conectar caminadora";
@@ -1269,15 +1292,14 @@ function mostrarHR() {
   fmtDatosBanda();
 }
 function estadoHR(txt, ok) {
-  $("bandaEstado").textContent = txt;
-  $("bandaEstado").style.color = ok ? "var(--accent)" : "var(--muted)";
+  log(txt); indicadores();
 }
 function botonHR() {
   $("bBanda").textContent = hrConectada ? "Banda ✓" : hrQuiere ? "Banda: reconectando…" : "Conectar banda";
   $("bBanda").title = hrQuiere ? "Toca para desconectar la banda" : "";
   $("bBanda").classList.toggle("prim", !hrConectada);
   $("bBanda").classList.toggle("listo", hrConectada);
-  filaConexion();
+  filaConexion(); indicadores();
 }
 // Con la caminadora y la banda conectadas, sus dos botones se cambian por uno solo de desconectar.
 // Durante un entrenamiento queda bloqueado para no soltar la caminadora con la banda andando.
@@ -1408,7 +1430,7 @@ revisarSesionPendiente();
 $("bArmar").onclick = armar;
 $("bDetener").onclick = detener;
 $("bPausa").onclick = () => pausado ? reanudar() : pausar();
-$("bMedir").onclick = toggleMedir;
+iniciarMic();
 $("volumen").oninput = () => guardarAjuste("volumen", $("volumen").value);
 { const v = leerAjuste("volumen"); if (v !== null) $("volumen").value = v; }
 
