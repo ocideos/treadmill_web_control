@@ -29,7 +29,7 @@
   .tramo { text-align: center; margin-top: 10px; color: var(--muted); font-size: 14px; }
   .tramo b { color: var(--text); }
   .resta { text-align: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .resta b { display: block; font-size: 64px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .resta b { display: block; font-size: 40px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--accent); }
   .resta span { color: var(--muted); font-size: 13px; }
   .resta.pausa b { color: var(--warn); }
   .banda-sec { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -938,7 +938,7 @@ setInterval(() => {
     const t = plan[tramoIdx], r = Math.max(0, restante(t));
     const queda = t.seg != null
       ? fmt(r)
-      : (r < 1 ? `${Math.round(r * 1000)} m` : `${r.toFixed(2)} km`) + (velReal > 0.5 ? ` (~${fmt(r * 3600 / velReal)})` : "");
+      : (r < 1 ? `${Math.round(r * 1000)} m` : `${r.toFixed(2)} km`) + (velReal > 0.5 ? ` (${fmt(r * 3600 / velReal)})` : "");
     const sig = plan[tramoIdx + 1];
     $("restaBox").hidden = false;
     $("restaBox").classList.toggle("pausa", pausado);
