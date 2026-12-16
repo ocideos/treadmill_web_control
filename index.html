@@ -14,6 +14,8 @@
   :root {
     --bg: #0f1115; --panel: #1a1d24; --line: #2a2f3a; --text: #e8eaee; --muted: #8b93a3;
     --accent: #2fbf8f; --warn: #e0a030; --danger: #e04848; --btn: #2a2f3a;
+    /* Colores por fuente de datos */
+    --cam: #4fc3f7; --banda: #ff6b6b; --otro: #ffb74d;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
@@ -32,7 +34,22 @@
   .resta b { display: block; font-size: 40px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--accent); }
   .resta span { color: var(--muted); font-size: 13px; }
   .resta.pausa b { color: var(--warn); }
-  .banda-sec { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .lectura { display: grid; gap: 10px; }
+  .lectura .tit { font-weight: 600; }
+  .leyenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+  .src-cam { color: var(--cam); } .src-banda { color: var(--banda); } .src-otro { color: var(--otro); }
+  .sec { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .sec .dato b { font-size: 32px; }
+  .dato b.baja { color: var(--muted); }
+  .lect-datos { display: grid; gap: 8px; }
+  .lect-graf { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .lect-graf.plegado .graf-cuerpo { display: none; }
+  .graf-cuerpo { display: grid; gap: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { width: auto; padding: 6px 12px; font-size: 13px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); }
+  .chip.on { color: #0f1115; font-weight: 600; }
+  .chip:disabled { opacity: .35; }
+  .eje { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
   button { font: inherit; border: 0; border-radius: 10px; padding: 14px; background: var(--btn); color: var(--text); width: 100%; }
   button:disabled { opacity: .4; }
   button.prim { background: var(--accent); color: #062018; font-weight: 600; }
@@ -42,15 +59,10 @@
   .ancho { grid-column: 1 / -1; }
   button.stop { background: var(--danger); color: #fff; font-weight: 700; font-size: 20px; padding: 18px; }
   button.pausa { background: var(--warn); color: #1d1405; font-weight: 700; font-size: 20px; padding: 18px; }
-  .cadmed { display: grid; gap: 10px; }
   .metro-cab { display: flex; justify-content: space-between; align-items: center; }
   .metro-btn { width: auto; padding: 8px 16px; }
   .metro-btn.on { background: var(--accent); color: #062018; font-weight: 600; }
-  .cad-cuerpo { display: grid; gap: 10px; }
-  .cad3 { grid-template-columns: 1fr 1fr; }
-  .cad3 .dato b { font-size: 32px; }
-  .cad3 .dato b.baja { color: var(--muted); }
-  #cadGraf { width: 100%; height: 120px; background: #0b0d11; border-radius: 8px; }
+  #cadGraf { width: 100%; height: 140px; background: #0b0d11; border-radius: 8px; display: block; }
   .cargar { display: flex; align-items: center; gap: 10px; margin: 10px 0 8px; flex-wrap: wrap; }
   .btn-archivo { background: var(--btn); color: var(--text); padding: 10px 14px; border-radius: 10px; font-size: 15px; cursor: pointer; }
   #nombreArchivo { color: var(--muted); font-size: 13px; }
@@ -58,7 +70,6 @@
   #mapa.oculto { display: none; }
   .mapa-panel.plegado .cargar, .mapa-panel.plegado #mapa, .mapa-panel.plegado #mapaInfo,
   .mapa-panel.plegado #bVista2d, .mapa-panel.plegado #bVista3d { display: none; }
-  .cadmed.plegado .cad-cuerpo { display: none; }
   .vistas { display: flex; gap: 6px; }
   .corredor { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 0 0 4px rgba(47,191,143,.35); }
   select { font: inherit; padding: 12px; border-radius: 10px; background: var(--btn); color: var(--text); border: 1px solid var(--line); }
@@ -81,20 +92,16 @@
              background: #0b0d11; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
   .hist .f { color: var(--muted); font-size: 12px; grid-column: 1 / -1; }
   .hist .n { font-variant-numeric: tabular-nums; }
-  /* Teléfono en horizontal: métricas y cadencia lado a lado (la cadencia toma el lugar del mapa).
-     Si la cadencia está oculta y el mapa abierto, el mapa va al lado; si ambos están ocultos, las métricas usan todo el ancho. */
+  /* Teléfono en horizontal: la lectura de datos arriba, en dos columnas (datos | gráfico); el mapa va debajo.
+     Si el gráfico está oculto, los datos usan todo el ancho. */
   @media (orientation: landscape) and (max-height: 600px) {
     main { max-width: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px; }
     main > * { order: 1; width: 100%; }
-    #metricas, .cadmed:not(.plegado) { order: 0; }
-    #metricas > .grande { grid-template-columns: repeat(4, 1fr); }
-    main:has(.cadmed:not(.plegado)) #metricas,
-    main:has(.cadmed:not(.plegado)) .cadmed { width: calc(50% - 5px); }
-    main:has(.cadmed:not(.plegado)) #cadGraf { height: 90px; }
-    main:has(.cadmed.plegado):has(.mapa-panel:not(.plegado)) .mapa-panel { order: 0; width: calc(50% - 5px); }
-    main:has(.cadmed.plegado):has(.mapa-panel:not(.plegado)) #metricas { width: calc(50% - 5px); }
-    main:has(.cadmed:not(.plegado)) #metricas > .grande,
-    main:has(.cadmed.plegado):has(.mapa-panel:not(.plegado)) #metricas > .grande { grid-template-columns: 1fr 1fr; }
+    #metricas { order: 0; grid-template-columns: 1fr 1fr; gap: 8px 16px; align-items: start; }
+    #metricas > .metro-cab, #metricas > .estado, #metricas > .leyenda { grid-column: 1 / -1; }
+    #metricas .lect-graf { border-top: 0; padding-top: 0; }
+    #metricas:has(.lect-graf.plegado) .lect-datos,
+    #metricas:has(.lect-graf.plegado) .lect-graf { grid-column: 1 / -1; }
     .mapa-panel:not(.plegado) #mapa { height: 68vh; min-height: 200px; }
   }
 </style>
@@ -111,52 +118,47 @@
     </div>
   </div>
 
-  <div class="panel" id="metricas">
-    <div class="estado"><div id="punto" class="punto"></div><span id="estado">Desconectada</span></div>
-    <div class="grande" style="margin-top:12px">
-      <div class="dato"><b id="vel">0.0</b><span>km/h reales</span></div>
-      <div class="dato"><b id="tiempo">0:00</b><span>tiempo</span></div>
-      <div class="dato"><b id="dist" style="font-size:28px">0.00</b><span>km (estimado)</span></div>
-      <div class="dato"><b id="ritmo" style="font-size:28px">–</b><span>ritmo actual (min/km)</span></div>
-    </div>
-    <div class="resta" id="restaBox" hidden>
-      <b id="resta">–</b><span id="restaEtq">restante del tramo</span>
-    </div>
-    <div class="tramo" id="tramo">Sin plan en curso</div>
-
-    <div class="banda-sec">
-      <div class="metro-cab">
-        <span>Banda de frecuencia cardíaca</span>
-      </div>
-      <div class="grande banda-grande" style="margin-top:4px">
-        <div class="dato"><b id="hr">–</b><span>lat/min</span></div>
-        <div class="dato"><b id="hrv">–</b><span>VFC (RMSSD, ms)</span></div>
-      </div>
-      <div id="bandaDatos" class="sub" style="margin-top:8px"></div>
-      <div id="bandaEstado" class="sub">Sin conectar</div>
-    </div>
-  </div>
-
-  <div class="panel cadmed">
+  <div class="panel lectura" id="metricas">
     <div class="metro-cab">
-      <span>Cadencia medida</span>
-      <div class="vistas">
-        <button id="bVerCad" class="metro-btn">Mostrar</button>
-        <button id="bMedir" class="metro-btn">Medir</button>
-      </div>
+      <span class="tit">Lectura de datos</span>
+      <button id="bMedir" class="metro-btn">Medir</button>
     </div>
-    <div class="cad-cuerpo">
-      <div class="grande cad3">
-        <div class="dato"><b id="cadMic">–</b><span>micrófono (ppm)</span></div>
-        <div class="dato"><b id="cadBandaV">–</b><span>banda (ppm)</span></div>
+    <div class="estado"><div id="punto" class="punto"></div><span id="estado">Desconectada</span></div>
+    <div class="leyenda"><span class="src-cam">● caminadora</span><span class="src-banda">● banda</span><span class="src-otro">● otros sensores</span></div>
+
+    <div class="lect-datos">
+      <div class="grande">
+        <div class="dato"><b id="vel" class="src-cam">0.0</b><span>km/h reales</span></div>
+        <div class="dato"><b id="tiempo" class="src-cam">0:00</b><span>tiempo</span></div>
+        <div class="dato"><b id="dist" class="src-cam" style="font-size:28px">0.00</b><span>km (estimado)</span></div>
+        <div class="dato"><b id="ritmo" class="src-cam" style="font-size:28px">–</b><span>ritmo actual (min/km)</span></div>
       </div>
-      <div id="cadInfo" class="sub">Toca «Medir» o inicia un plan: se activa el micrófono del teléfono.</div>
+      <div class="resta" id="restaBox" hidden>
+        <b id="resta">–</b><span id="restaEtq">restante del tramo</span>
+      </div>
+      <div class="tramo" id="tramo">Sin plan en curso</div>
+
+      <div class="grande sec">
+        <div class="dato"><b id="hr" class="src-banda">–</b><span>lat/min</span></div>
+        <div class="dato"><b id="cadBandaV" class="src-banda">–</b><span>cadencia banda (ppm)</span></div>
+        <div class="dato"><b id="cadMic" class="src-otro">–</b><span>cadencia micrófono (ppm)</span></div>
+        <div class="dato" id="ambBox" hidden><b id="amb" class="src-otro">–</b><span id="ambEtq">°C · % humedad</span></div>
+      </div>
+      <div id="bandaDatos" class="sub"></div>
+      <div id="bandaEstado" class="sub">Banda sin conectar</div>
+      <div id="cadInfo" class="sub"></div>
       <div id="cadCorr" class="sub" style="white-space:pre-line"></div>
-      <canvas id="cadGraf"></canvas>
-      <div class="sub">Golpes del micrófono (los puntos son pisadas detectadas). Últimos 6 s.</div>
-      <div class="fila2">
-        <button id="bCsv">Descargar datos (CSV)</button>
-        <button id="bCsvBorrar">Borrar datos</button>
+    </div>
+
+    <div class="lect-graf">
+      <div class="metro-cab">
+        <span class="sub">Gráfico · últimos 8 min</span>
+        <button id="bVerCad" class="metro-btn">Ocultar</button>
+      </div>
+      <div class="graf-cuerpo">
+        <div id="series" class="chips"></div>
+        <canvas id="cadGraf"></canvas>
+        <div class="eje"><span>−8 min</span><span>−4 min</span><span>ahora</span></div>
       </div>
     </div>
   </div>
@@ -308,7 +310,7 @@ const dormir = ms => new Promise(r => setTimeout(r, ms));
 let dispHR = null, hrConectada = false, hrQuiere = false;
 let hrActual = null, hrSum = 0, hrN = 0, hrMax = 0;         // FC del registro del entreno (durante carrera)
 let bSum = 0, bN = 0, bMax = 0;                             // sesión de la banda (panel, sin depender de la caminadora)
-let rrBuf = [], hrvActual = null, velBanda = null, cadBanda = null, zancadaBanda = null, bateria = null, contacto = null, carBat = null;
+let velBanda = null, cadBanda = null, zancadaBanda = null, bateria = null, contacto = null, carBat = null;
 
 // Cola de escritura: un mensaje a la vez, paquete por paquete con confirmación
 function enviar(m) {
@@ -648,7 +650,7 @@ const FS_ENV = 100, VENTANA = 8 * FS_ENV, MAXB = 12 * FS_ENV, PPM_MIN = 100, PPM
 let midiendo = false, micStream = null, micFuente = null, micNodo = null, micMudo = null, workletListo = false;
 let envMic = [];
 let cadMicV = null, confMic = 0;
-let datosCad = [];                                   // una fila por segundo, para el CSV
+let datosCad = [];                                   // una fila por segundo, para la correlación en vivo
 let acum = { m: 0, nm: 0, b: 0, nb: 0 };   // promedios del tramo en curso
 
 const WORKLET = `class Energia extends AudioWorkletProcessor {
@@ -738,7 +740,7 @@ function pararMedicion() {
   micStream = micFuente = micNodo = micMudo = null;
   cadMicV = null; confMic = 0;
   botonMedir(); mostrarCad();
-  log(`Medición de cadencia detenida (${datosCad.length} s de datos para descargar)`);
+  log("Medición de cadencia detenida");
 }
 
 function botonMedir() {
@@ -749,7 +751,7 @@ function botonMedir() {
 function mostrarCad() {
   const pone = (id, v, conf) => { const el = $(id); el.textContent = v == null ? "–" : Math.round(v); el.classList.toggle("baja", v != null && conf < 0.4); };
   pone("cadMic", cadMicV, confMic); pone("cadBandaV", cadBanda, 1);
-  if (!midiendo) { $("cadInfo").textContent = "Toca «Medir» o inicia un plan: se activa el micrófono del teléfono."; return; }
+  if (!midiendo) { $("cadInfo").textContent = "Toca «Medir» o inicia un plan para medir la cadencia con el micrófono."; return; }
   const p = [];
   const obj = enMarcha && tramoIdx >= 0 ? plan[tramoIdx]?.cad : null;
   if (obj) p.push(`objetivo del tramo ${obj} ppm`);
@@ -761,24 +763,37 @@ function mostrarCad() {
   mostrarCorrelacion();
 }
 
-// Cada segundo: estimar, mostrar, registrar
+// Cada segundo: estimar la cadencia, mostrar, alimentar el gráfico y guardar en el entrenamiento
+const SEG_GRAF = 8 * 60;                        // ventana del gráfico: 8 min de muestras de 1 s
+let hist = [];                                  // últimas 8 min (siempre, con o sin entrenamiento)
+let ambTemp = null, ambHum = null;              // sensor ambiental (llega con el sensor de la banda)
+const CAMPOS_SERIE = ["t", "v", "vb", "cm", "cb", "fc", "temp", "hum"];
 setInterval(() => {
-  if (!midiendo) return;
-  const rm = estimarCadencia(golpesDe(envMic.slice(-VENTANA)));
-  cadMicV = rm && rm.conf >= CONF_MIN ? rm.ppm : null; confMic = rm ? Math.max(0, rm.conf) : 0;
+  if (midiendo) {
+    const rm = estimarCadencia(golpesDe(envMic.slice(-VENTANA)));
+    cadMicV = rm && rm.conf >= CONF_MIN ? rm.ppm : null; confMic = rm ? Math.max(0, rm.conf) : 0;
+  }
   mostrarCad();
   const r1 = v => v == null ? null : Math.round(v * 10) / 10;
-  const ref = cadMicV ?? cadBanda;
-  datosCad.push({
-    hora: new Date().toISOString(), t: enMarcha ? Math.round(activoMs / 1000) : null,
-    tramo: enMarcha && tramoIdx >= 0 ? tramoIdx + 1 : null, vel: velReal,
-    mic: r1(cadMicV), cm: +confMic.toFixed(2),
-    banda: cadBanda, vb: velBanda != null ? +velBanda.toFixed(2) : null, fc: hrActual, z: ref && velReal > 0.5 ? +(velReal / 3.6 * 60 / ref).toFixed(3) : null,
-  });
-  if (corriendo()) {
+  const m = {
+    v: conectada ? r1(velReal) : null, vb: velBanda != null ? +velBanda.toFixed(2) : null,
+    cm: r1(cadMicV), cb: cadBanda, fc: hrActual, temp: r1(ambTemp), hum: r1(ambHum),
+  };
+  hist.push(m); if (hist.length > SEG_GRAF) hist.splice(0, hist.length - SEG_GRAF);
+  if (midiendo) {
+    const ref = cadMicV ?? cadBanda;
+    datosCad.push({ vel: velReal, mic: m.cm, banda: cadBanda, vb: m.vb, z: ref && velReal > 0.5 ? +(velReal / 3.6 * 60 / ref).toFixed(3) : null });
+    if (datosCad.length > 4 * 3600) datosCad.splice(0, datosCad.length - 4 * 3600);
+  }
+  // Serie de 1 s guardada junto con el entrenamiento (columnas: menos espacio en el teléfono y en la nube)
+  if (registro && corriendo()) {
+    if (!registro.serie) registro.serie = Object.fromEntries(CAMPOS_SERIE.map(k => [k, []]));
+    const fila = { ...m, t: Math.round(activoMs / 1000) };
+    for (const k of CAMPOS_SERIE) registro.serie[k].push(fila[k] ?? null);
     if (cadMicV != null) { acum.m += cadMicV; acum.nm++; }
     if (cadBanda != null) { acum.b += cadBanda; acum.nb++; }
   }
+  dibujarGraf();
 }, 1000);
 
 // Promedios del tramo que se cierra (para el historial) y reinicio
@@ -813,51 +828,76 @@ function mostrarCorrelacion() {
   $("cadCorr").textContent = t.length ? t.join("\n") : "La correlación aparece después de unos 20 s con cadencia y velocidad (hace falta cambiar de velocidad para que sea útil).";
 }
 
-// Gráfica de los últimos 6 s
-function dibujarCad() {
+// Gráfico de los últimos 8 min: una franja por serie elegida, cada una con su propia escala.
+// Para sumar un sensor nuevo basta con agregarlo aquí y llenar su campo en el muestreo de 1 s.
+const SERIES = [
+  { id: "cm",   nombre: "Cadencia micrófono", unidad: "ppm",     color: "#ffb74d" },
+  { id: "fc",   nombre: "Latidos",            unidad: "lat/min", color: "#ff6b6b" },
+  { id: "cb",   nombre: "Cadencia banda",     unidad: "ppm",     color: "#ff9e80" },
+  { id: "v",    nombre: "Velocidad",          unidad: "km/h",    color: "#4fc3f7" },
+  { id: "temp", nombre: "Temperatura",        unidad: "°C",      color: "#ffd180", sensor: () => ambTemp != null },
+  { id: "hum",  nombre: "Humedad",            unidad: "%",       color: "#ffe0b2", sensor: () => ambHum != null },
+];
+let elegidas = (() => { try { return JSON.parse(localStorage.getItem("seriesGraf")) || ["cm", "fc"]; } catch { return ["cm", "fc"]; } })();
+function chipsSeries() {
+  $("series").innerHTML = "";
+  for (const se of SERIES) {
+    const b = document.createElement("button"), on = elegidas.includes(se.id), hay = !se.sensor || se.sensor();
+    b.className = "chip" + (on && hay ? " on" : "");
+    b.textContent = se.nombre + (hay ? "" : " (sin sensor)");
+    b.disabled = !hay;
+    if (on && hay) { b.style.background = se.color; b.style.borderColor = se.color; }
+    b.onclick = () => {
+      elegidas = on ? elegidas.filter(x => x !== se.id) : [...elegidas, se.id];
+      elegidas = SERIES.map(x => x.id).filter(x => elegidas.includes(x));   // orden fijo: micrófono arriba, latidos abajo
+      try { localStorage.setItem("seriesGraf", JSON.stringify(elegidas)); } catch {}
+      chipsSeries(); dibujarGraf();
+    };
+    $("series").appendChild(b);
+  }
+}
+let sensoresVistos = "";
+function dibujarGraf() {
+  const vistos = SERIES.map(x => !x.sensor || x.sensor() ? 1 : 0).join("");
+  if (vistos !== sensoresVistos) { sensoresVistos = vistos; chipsSeries(); }
   const cv = $("cadGraf");
-  if (!cv || document.querySelector(".cadmed")?.classList.contains("plegado")) return;
-  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (!cv || document.querySelector(".lect-graf")?.classList.contains("plegado")) return;
+  const lanes = SERIES.filter(x => elegidas.includes(x.id) && (!x.sensor || x.sensor()));
+  const ALTO = 70, H = Math.max(1, lanes.length) * ALTO;
+  if (cv.style.height !== H + "px") cv.style.height = H + "px";
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth;
   if (!W) return;
-  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
   const c = cv.getContext("2d");
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
-  const n = 6 * FS_ENV;
-  const linea = (datos, color, y0, alto) => {
-    if (datos.length < 2) return null;
-    const max = Math.max(...datos) || 1;
-    c.strokeStyle = color; c.lineWidth = 1.5; c.beginPath();
-    datos.forEach((v, i) => { const x = W - (datos.length - 1 - i) * W / n, y = y0 + alto - v / max * alto; i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  c.font = "12px system-ui, sans-serif"; c.textBaseline = "top";
+  if (!lanes.length) { c.fillStyle = "#8b93a3"; c.fillText("Elige qué series ver", 10, 10); return; }
+  const n = hist.length, xDe = i => W - (n - 1 - i) * (W - 1) / (SEG_GRAF - 1);
+  lanes.forEach((se, k) => {
+    const y0 = k * ALTO, top = y0 + 20, alto = ALTO - 28;
+    if (k) { c.strokeStyle = "#2a2f3a"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, y0 + .5); c.lineTo(W, y0 + .5); c.stroke(); }
+    const vals = hist.map(h => h[se.id]);
+    const nums = vals.filter(v => v != null);
+    const ult = nums.length ? nums[nums.length - 1] : null;
+    c.fillStyle = se.color;
+    c.fillText(`${se.nombre}: ${ult == null ? "–" : (Math.abs(ult) >= 100 ? Math.round(ult) : ult)} ${se.unidad}`, 8, y0 + 4);
+    if (nums.length < 2) return;
+    let lo = Math.min(...nums), hi = Math.max(...nums);
+    if (hi - lo < 4) { const mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }
+    c.fillStyle = "#8b93a3"; c.textAlign = "right";
+    c.fillText(`${Math.round(lo)}–${Math.round(hi)}`, W - 6, y0 + 4); c.textAlign = "left";
+    c.strokeStyle = se.color; c.lineWidth = 1.6; c.beginPath();
+    let pluma = false;
+    vals.forEach((v, i) => {
+      if (v == null) { pluma = false; return; }
+      const x = xDe(i), y = top + alto - (v - lo) / (hi - lo) * alto;
+      pluma ? c.lineTo(x, y) : c.moveTo(x, y); pluma = true;
+    });
     c.stroke();
-    return max;
-  };
-  const om = golpesDe(envMic.slice(-n - 15)).slice(-n);
-  const maxM = linea(om, "#2fbf8f", 4, H - 8);
-  if (maxM) {   // pisadas detectadas: picos sobre media + 2 desviaciones, separados por al menos 250 ms
-    let m = 0; for (const v of om) m += v; m /= om.length;
-    let sd = 0; for (const v of om) sd += (v - m) ** 2; sd = Math.sqrt(sd / om.length);
-    c.fillStyle = "#e8eaee"; let ult = -99;
-    for (let i = 1; i < om.length - 1; i++) {
-      if (om[i] > m + 2 * sd && om[i] >= om[i - 1] && om[i] >= om[i + 1] && i - ult >= 25) {
-        ult = i; const x = W - (om.length - 1 - i) * W / n;
-        c.beginPath(); c.arc(x, 4 + (H - 8) * (1 - om[i] / maxM), 3, 0, 7); c.fill();
-      }
-    }
-  }
+  });
 }
-setInterval(() => { if (midiendo) dibujarCad(); }, 100);
-
-function descargarCSV() {
-  if (!datosCad.length) { alert("Todavía no hay datos de cadencia. Toca «Medir» o inicia un plan."); return; }
-  const cab = "hora,seg_activo,tramo,vel_caminadora_kmh,vel_banda_kmh,cad_mic,conf_mic,cad_banda,fc,zancada_m";
-  const filas = datosCad.map(d => [d.hora, d.t, d.tramo, d.vel, d.vb, d.mic, d.cm, d.banda, d.fc, d.z].map(v => v ?? "").join(","));
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([[cab, ...filas].join("\n")], { type: "text/csv" }));
-  a.download = `cadencia-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-}
+window.addEventListener("resize", () => dibujarGraf());
 
 // ───────────── Cargar plan desde archivo ─────────────
 $("archivo").addEventListener("change", async e => {
@@ -1099,6 +1139,9 @@ function cerrarRegistro(motivo) {
     velMedia: seg ? +(distKm / (seg / 3600)).toFixed(2) : 0,
     fcMedia: hrN ? Math.round(hrSum / hrN) : null, fcMax: hrMax || null,
   };
+  if (r.serie && r.serie.t.length > 12000) {     // > 3 h 20 min: 1 muestra cada 2 s para no pasar 1 MB por documento
+    for (const k of Object.keys(r.serie)) r.serie[k] = r.serie[k].filter((_, i) => i % 2 === 0);
+  }
   registro = null; ultimaMuestraReg = 0;
   if (seg < 30) { log("Entrenamiento de menos de 30 s: no se guarda"); return; }
   guardarEntrenamiento(r);
@@ -1223,7 +1266,6 @@ function fmtDatosBanda() {
 }
 function mostrarHR() {
   $("hr").textContent = hrActual ?? "–";
-  $("hrv").textContent = hrvActual ?? "–";
   fmtDatosBanda();
 }
 function estadoHR(txt, ok) {
@@ -1255,14 +1297,7 @@ function desconectarTodo() {
   estado("Desconectada", "mal"); botones();
   log("Caminadora y banda desconectadas");
 }
-// RMSSD sobre los últimos intervalos RR (ms): raíz de la media de las diferencias sucesivas al cuadrado
-function rmssd(rr) {
-  if (rr.length < 3) return null;
-  let s = 0, n = 0;
-  for (let k = 1; k < rr.length; k++) { const d = rr[k] - rr[k - 1]; s += d * d; n++; }
-  return n ? Math.round(Math.sqrt(s / n)) : null;
-}
-// Heart Rate Measurement (0x2A37): flags + FC (8/16 bits) + [energía] + [intervalos RR]
+// Heart Rate Measurement (0x2A37): flags + FC (8/16 bits) + [energía] + [intervalos RR, no se usan]
 function alRecibirHR(e) {
   const dv = e.target.value;
   const flags = dv.getUint8(0);
@@ -1270,11 +1305,6 @@ function alRecibirHR(e) {
   if (flags & 0x01) { hr = dv.getUint16(1, true); i = 3; } else { hr = dv.getUint8(1); i = 2; }
   contacto = (flags & 0x04) ? !!(flags & 0x02) : null;   // bit2 soportado, bit1 detectado
   if (flags & 0x08) i += 2;                               // energía gastada (kJ): se omite
-  if (flags & 0x10) {                                     // intervalos RR (1/1024 s) -> ms, para VFC
-    for (; i + 1 < dv.byteLength; i += 2) rrBuf.push(dv.getUint16(i, true) / 1024 * 1000);
-    if (rrBuf.length > 60) rrBuf = rrBuf.slice(-60);
-    hrvActual = rmssd(rrBuf);
-  }
   hrActual = hr;
   bSum += hr; bN++; if (hr > bMax) bMax = hr;                            // sesión de banda (siempre)
   if (corriendo()) { hrSum += hr; hrN++; if (hr > hrMax) hrMax = hr; }   // registro del entreno
@@ -1331,7 +1361,7 @@ async function explorarBanda(gatt) {
 }
 // Si se cae, reintenta en silencio mientras el usuario la quiera conectada (hasta 2 min)
 async function hrDesconectado() {
-  hrConectada = false; hrActual = null; hrvActual = null; velBanda = null; cadBanda = null; zancadaBanda = null; carBat = null; mostrarHR(); botonHR();
+  hrConectada = false; hrActual = null; velBanda = null; cadBanda = null; zancadaBanda = null; carBat = null; mostrarHR(); botonHR();
   if (!hrQuiere) { estadoHR("Banda desconectada", false); return; }
   estadoHR("Banda perdida, reconectando…", false);
   log("Se perdió la banda de FC");
@@ -1346,7 +1376,7 @@ async function toggleBanda() {
   if (hrQuiere) {                       // el usuario decide desconectar
     hrQuiere = false;
     try { dispHR?.gatt?.disconnect(); } catch {}
-    dispHR = null; hrConectada = false; hrActual = null; hrvActual = null; velBanda = null; cadBanda = null; zancadaBanda = null;
+    dispHR = null; hrConectada = false; hrActual = null; velBanda = null; cadBanda = null; zancadaBanda = null;
     mostrarHR(); estadoHR("Banda desconectada", false); botonHR();
     return;
   }
@@ -1360,7 +1390,7 @@ async function toggleBanda() {
     return;
   }
   hrQuiere = true;
-  bSum = 0; bN = 0; bMax = 0; rrBuf = []; hrvActual = null; velBanda = null; cadBanda = null; zancadaBanda = null; bateria = null; contacto = null;
+  bSum = 0; bN = 0; bMax = 0; velBanda = null; cadBanda = null; zancadaBanda = null; bateria = null; contacto = null;
   botonHR();
   dispHR.addEventListener("gattserverdisconnected", hrDesconectado);
   estadoHR("Conectando banda…", false);
@@ -1379,8 +1409,6 @@ $("bArmar").onclick = armar;
 $("bDetener").onclick = detener;
 $("bPausa").onclick = () => pausado ? reanudar() : pausar();
 $("bMedir").onclick = toggleMedir;
-$("bCsv").onclick = descargarCSV;
-$("bCsvBorrar").onclick = () => { if (!datosCad.length || confirm(`¿Borrar ${datosCad.length} s de datos de cadencia?`)) { datosCad = []; log("Datos de cadencia borrados"); } };
 $("volumen").oninput = () => guardarAjuste("volumen", $("volumen").value);
 { const v = leerAjuste("volumen"); if (v !== null) $("volumen").value = v; }
 
@@ -1391,13 +1419,13 @@ if (!navigator.bluetooth) {
 { const a = leerAjuste("alertaTramo"); if (a !== null) $("alertaTramo").checked = a === "1"; }
 $("alertaTramo").onchange = () => guardarAjuste("alertaTramo", $("alertaTramo").checked ? "1" : "0");
 
-// Paneles plegables: el mapa y la cadencia inician ocultos; se recuerda la elección
-function plegar(sel, btnId, key, alMostrar) {
+// Paneles plegables: el mapa inicia oculto y el gráfico visible; se recuerda la elección
+function plegar(sel, btnId, key, alMostrar, ocultoDefecto = true) {
   const panel = document.querySelector(sel), btn = $(btnId);
   if (!panel || !btn) return;
   const set = v => { panel.classList.toggle("plegado", v); btn.textContent = v ? "Mostrar" : "Ocultar"; btn.classList.toggle("on", !v); };
   const g = leerAjuste(key);
-  set(g === null ? true : g === "1");
+  set(g === null ? ocultoDefecto : g === "1");
   btn.onclick = () => {
     const ocultar = !panel.classList.contains("plegado");
     set(ocultar); guardarAjuste(key, ocultar ? "1" : "0");
@@ -1405,7 +1433,7 @@ function plegar(sel, btnId, key, alMostrar) {
   };
 }
 plegar(".mapa-panel", "bVerMapa", "mapaPlegado", () => setTimeout(() => window.mapaResize?.(), 80));
-plegar(".cadmed", "bVerCad", "cadPlegado", dibujarCad);
+plegar(".lect-graf", "bVerCad", "grafPlegado", dibujarGraf, false);
 </script>
 
 <script>
