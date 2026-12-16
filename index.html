@@ -77,15 +77,20 @@
              background: #0b0d11; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
   .hist .f { color: var(--muted); font-size: 12px; grid-column: 1 / -1; }
   .hist .n { font-variant-numeric: tabular-nums; }
-  /* Teléfono en horizontal: métricas y mapa lado a lado; si el mapa está oculto, las métricas usan todo el ancho */
+  /* Teléfono en horizontal: métricas y cadencia lado a lado (la cadencia toma el lugar del mapa).
+     Si la cadencia está oculta y el mapa abierto, el mapa va al lado; si ambos están ocultos, las métricas usan todo el ancho. */
   @media (orientation: landscape) and (max-height: 600px) {
     main { max-width: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px; }
     main > * { order: 1; width: 100%; }
-    #metricas, .mapa-panel { order: 0; }
+    #metricas, .cadmed:not(.plegado) { order: 0; }
     #metricas > .grande { grid-template-columns: repeat(4, 1fr); }
-    main:has(.mapa-panel:not(.plegado)) #metricas { width: calc(50% - 5px); }
-    main:has(.mapa-panel:not(.plegado)) .mapa-panel { width: calc(50% - 5px); }
-    main:has(.mapa-panel:not(.plegado)) #metricas > .grande { grid-template-columns: 1fr 1fr; }
+    main:has(.cadmed:not(.plegado)) #metricas,
+    main:has(.cadmed:not(.plegado)) .cadmed { width: calc(50% - 5px); }
+    main:has(.cadmed:not(.plegado)) #cadGraf { height: 90px; }
+    main:has(.cadmed.plegado):has(.mapa-panel:not(.plegado)) .mapa-panel { order: 0; width: calc(50% - 5px); }
+    main:has(.cadmed.plegado):has(.mapa-panel:not(.plegado)) #metricas { width: calc(50% - 5px); }
+    main:has(.cadmed:not(.plegado)) #metricas > .grande,
+    main:has(.cadmed.plegado):has(.mapa-panel:not(.plegado)) #metricas > .grande { grid-template-columns: 1fr 1fr; }
     .mapa-panel:not(.plegado) #mapa { height: 68vh; min-height: 200px; }
   }
 </style>
@@ -129,6 +134,30 @@
     </div>
   </div>
 
+  <div class="panel cadmed">
+    <div class="metro-cab">
+      <span>Cadencia medida</span>
+      <div class="vistas">
+        <button id="bVerCad" class="metro-btn">Mostrar</button>
+        <button id="bMedir" class="metro-btn">Medir</button>
+      </div>
+    </div>
+    <div class="cad-cuerpo">
+      <div class="grande cad3">
+        <div class="dato"><b id="cadMic">–</b><span>micrófono (ppm)</span></div>
+        <div class="dato"><b id="cadBandaV">–</b><span>banda (ppm)</span></div>
+      </div>
+      <div id="cadInfo" class="sub">Toca «Medir» o inicia un plan: se activa el micrófono del teléfono.</div>
+      <div id="cadCorr" class="sub" style="white-space:pre-line"></div>
+      <canvas id="cadGraf"></canvas>
+      <div class="sub">Golpes del micrófono (los puntos son pisadas detectadas). Últimos 6 s.</div>
+      <div class="fila2">
+        <button id="bCsv">Descargar datos (CSV)</button>
+        <button id="bCsvBorrar">Borrar datos</button>
+      </div>
+    </div>
+  </div>
+
   <div class="fila2">
     <button id="bConectar" class="prim">Conectar</button>
     <button id="bArmar" disabled>Iniciar plan</button>
@@ -156,30 +185,6 @@
     </div>
     <div id="mapa"></div>
     <div id="mapaInfo" class="sub" style="margin-top:6px"></div>
-  </div>
-
-  <div class="panel cadmed">
-    <div class="metro-cab">
-      <span>Cadencia medida</span>
-      <div class="vistas">
-        <button id="bVerCad" class="metro-btn">Mostrar</button>
-        <button id="bMedir" class="metro-btn">Medir</button>
-      </div>
-    </div>
-    <div class="cad-cuerpo">
-      <div class="grande cad3">
-        <div class="dato"><b id="cadMic">–</b><span>micrófono (ppm)</span></div>
-        <div class="dato"><b id="cadBandaV">–</b><span>banda (ppm)</span></div>
-      </div>
-      <div id="cadInfo" class="sub">Toca «Medir» o inicia un plan: se activa el micrófono del teléfono.</div>
-      <div id="cadCorr" class="sub" style="white-space:pre-line"></div>
-      <canvas id="cadGraf"></canvas>
-      <div class="sub">Golpes del micrófono (los puntos son pisadas detectadas). Últimos 6 s.</div>
-      <div class="fila2">
-        <button id="bCsv">Descargar datos (CSV)</button>
-        <button id="bCsvBorrar">Borrar datos</button>
-      </div>
-    </div>
   </div>
 
   <div class="panel">
