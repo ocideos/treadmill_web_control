@@ -1172,9 +1172,6 @@ function cerrarRegistro(motivo) {
     velMedia: seg ? +(distKm / (seg / 3600)).toFixed(2) : 0,
     fcMedia: hrN ? Math.round(hrSum / hrN) : null, fcMax: hrMax || null,
   };
-  if (r.serie && r.serie.t.length > 12000) {     // > 3 h 20 min: 1 muestra cada 2 s para no pasar 1 MB por documento
-    for (const k of Object.keys(r.serie)) r.serie[k] = r.serie[k].filter((_, i) => i % 2 === 0);
-  }
   registro = null; ultimaMuestraReg = 0;
   if (seg < 30) { log("Entrenamiento de menos de 30 s: no se guarda"); return; }
   guardarEntrenamiento(r);
@@ -1844,12 +1841,33 @@ if (!FIREBASE_CONFIG.apiKey) {
   try {
     const { initializeApp } = await import(SDK + "firebase-app.js");
     const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = await import(SDK + "firebase-auth.js");
-    const { getFirestore, collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp } = await import(SDK + "firebase-firestore.js");
+    const { getFirestore, collection, doc, writeBatch, getDocs, query, orderBy, limit, serverTimestamp } = await import(SDK + "firebase-firestore.js");
 
     const app = initializeApp(FIREBASE_CONFIG);
     const auth = getAuth(app), db = getFirestore(app);
     let usuario = null, subiendo = false;
     const coleccion = () => collection(db, "usuarios", usuario.uid, "entrenamientos");
+
+    // Cada entrenamiento se sube completo, con su serie de 1 s, sin bajar la frecuencia:
+    // la serie se parte en trozos de 1 h (3600 filas, ~300 KB) y cada trozo es un documento aparte
+    // en la misma colección, con id "<entrenamiento>_s001", "_s002"… y tipo "serie".
+    // Los trozos no tienen "inicio", así que no aparecen en el historial. Todo va en un solo lote:
+    // o se sube completo o no se sube nada (no quedan entrenamientos a medias).
+    const FILAS_TROZO = 3600;
+    async function subirEntrenamiento(reg) {
+      const { serie, ...resumen } = reg;
+      const ref = doc(coleccion());
+      const lote = writeBatch(db);
+      const filas = serie?.t?.length || 0, trozos = Math.ceil(filas / FILAS_TROZO);
+      lote.set(ref, { ...resumen, serieFilas: filas, serieTrozos: trozos, serieCampos: serie ? Object.keys(serie) : [], subido: serverTimestamp() });
+      for (let k = 0; k < trozos; k++) {
+        const a = k * FILAS_TROZO, b = a + FILAS_TROZO;
+        const datos = Object.fromEntries(Object.entries(serie).map(([c, v]) => [c, v.slice(a, b)]));
+        lote.set(doc(coleccion(), `${ref.id}_s${String(k + 1).padStart(3, "0")}`),
+          { tipo: "serie", entrenamiento: ref.id, trozo: k + 1, de: trozos, desdeFila: a, ...datos });
+      }
+      await lote.commit();
+    }
 
     async function sincronizar() {
       if (!usuario || subiendo) return;
@@ -1857,7 +1875,7 @@ if (!FIREBASE_CONFIG.apiKey) {
       try {
         let cola = JSON.parse(localStorage.getItem("pendientes") || "[]");
         while (cola.length) {
-          await addDoc(coleccion(), { ...cola[0], subido: serverTimestamp() });
+          await subirEntrenamiento(cola[0]);
           cola = cola.slice(1);
           localStorage.setItem("pendientes", JSON.stringify(cola));
         }
