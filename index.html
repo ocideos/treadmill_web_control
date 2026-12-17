@@ -550,7 +550,7 @@ async function arrancar() {
   armado = false; enMarcha = true; deteniendo = false; pausado = false; reanudando = false;
   distKm = 0; ultimaMuestra = null; ceroDesde = null; activoMs = 0; ultimoTick = Date.now();
   log("START detectado: iniciando");
-  registro = { inicio: new Date().toISOString(), plan: $("plan").value, tramos: [], muestras: [], pausas: 0 };
+  registro = { id: nuevoId(), inicio: new Date().toISOString(), plan: $("plan").value, tramos: [], muestras: [], pausas: 0, serieSubida: 0 };
   hrSum = 0; hrN = 0; hrMax = 0;
   await enviar(PREPARAR);
   await enviar(msgEstado(0x02));
@@ -1161,6 +1161,14 @@ function cerrarTramo() {
     segundos: Math.round(activoMs / 1000 - ini.s), km: +(distKm - ini.km).toFixed(3),
   });
 }
+
+// Id del entrenamiento creado en el teléfono: los trozos que suben en vivo y el resumen final usan el mismo
+function nuevoId() {
+  const a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", b = crypto.getRandomValues(new Uint8Array(20));
+  return Array.from(b, x => a[x % a.length]).join("");
+}
+// Respaldo en vivo: cada 10 s sube a Firebase las filas de la serie que aún no están en la nube
+setInterval(() => { if (registro?.serie && registro.id) window.nube?.subirTrozo?.(registro); }, 10000);
 
 function cerrarRegistro(motivo) {
   if (!registro) return;
@@ -1841,31 +1849,46 @@ if (!FIREBASE_CONFIG.apiKey) {
   try {
     const { initializeApp } = await import(SDK + "firebase-app.js");
     const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = await import(SDK + "firebase-auth.js");
-    const { getFirestore, collection, doc, writeBatch, getDocs, query, orderBy, limit, serverTimestamp } = await import(SDK + "firebase-firestore.js");
+    const { getFirestore, collection, doc, setDoc, writeBatch, getDocs, query, orderBy, limit, serverTimestamp } = await import(SDK + "firebase-firestore.js");
 
     const app = initializeApp(FIREBASE_CONFIG);
     const auth = getAuth(app), db = getFirestore(app);
     let usuario = null, subiendo = false;
     const coleccion = () => collection(db, "usuarios", usuario.uid, "entrenamientos");
 
-    // Cada entrenamiento se sube completo, con su serie de 1 s, sin bajar la frecuencia:
-    // la serie se parte en trozos de 1 h (3600 filas, ~300 KB) y cada trozo es un documento aparte
-    // en la misma colección, con id "<entrenamiento>_s001", "_s002"… y tipo "serie".
-    // Los trozos no tienen "inicio", así que no aparecen en el historial. Todo va en un solo lote:
-    // o se sube completo o no se sube nada (no quedan entrenamientos a medias).
+    // La serie de 1 s se guarda en trozos, cada uno un documento en la misma colección con tipo "serie",
+    // ligado por "entrenamiento" y con id "<entrenamiento>_s<fila inicial>". Los trozos no tienen "inicio",
+    // así que no aparecen en el historial; para reunir la serie se ordenan por "desdeFila".
+    // · En vivo: cada 10 s sube las filas nuevas (respaldo por si el teléfono falla a media sesión).
+    // · Al terminar: sube el resumen y lo que falte de la serie, en un solo lote.
+    //   Si un trozo en vivo quedó a medio subir, el final lo reescribe con el mismo id (no hay duplicados).
     const FILAS_TROZO = 3600;
+    const idTrozo = (id, desde) => `${id}_s${String(desde).padStart(6, "0")}`;
+    const trozo = (reg, desde, hasta) => ({
+      tipo: "serie", entrenamiento: reg.id, inicioEntrenamiento: reg.inicio, desdeFila: desde,
+      ...Object.fromEntries(Object.entries(reg.serie).map(([c, v]) => [c, v.slice(desde, hasta)])),
+    });
+    let enVivo = false;
+    async function subirTrozo(reg) {
+      if (!usuario || enVivo || !navigator.onLine || !reg.serie) return;
+      const desde = reg.serieSubida || 0, hasta = reg.serie.t.length;
+      if (hasta <= desde) return;
+      enVivo = true;
+      try {
+        await setDoc(doc(coleccion(), idTrozo(reg.id, desde)), trozo(reg, desde, hasta));
+        reg.serieSubida = hasta;
+      } catch (e) { /* sin red o sin permiso: se reintenta en 10 s con todo lo pendiente */ }
+      finally { enVivo = false; }
+    }
     async function subirEntrenamiento(reg) {
-      const { serie, ...resumen } = reg;
-      const ref = doc(coleccion());
+      const { serie, serieSubida, ...resumen } = reg;
+      const ref = reg.id ? doc(coleccion(), reg.id) : doc(coleccion());
+      const r2 = { ...reg, id: ref.id };
+      const filas = serie?.t?.length || 0;
       const lote = writeBatch(db);
-      const filas = serie?.t?.length || 0, trozos = Math.ceil(filas / FILAS_TROZO);
-      lote.set(ref, { ...resumen, serieFilas: filas, serieTrozos: trozos, serieCampos: serie ? Object.keys(serie) : [], subido: serverTimestamp() });
-      for (let k = 0; k < trozos; k++) {
-        const a = k * FILAS_TROZO, b = a + FILAS_TROZO;
-        const datos = Object.fromEntries(Object.entries(serie).map(([c, v]) => [c, v.slice(a, b)]));
-        lote.set(doc(coleccion(), `${ref.id}_s${String(k + 1).padStart(3, "0")}`),
-          { tipo: "serie", entrenamiento: ref.id, trozo: k + 1, de: trozos, desdeFila: a, ...datos });
-      }
+      lote.set(ref, { ...resumen, id: ref.id, serieFilas: filas, serieCampos: serie ? Object.keys(serie) : [], subido: serverTimestamp() });
+      for (let a = serieSubida || 0; a < filas; a += FILAS_TROZO)
+        lote.set(doc(coleccion(), idTrozo(ref.id, a)), trozo(r2, a, Math.min(filas, a + FILAS_TROZO)));
       await lote.commit();
     }
 
@@ -1903,7 +1926,7 @@ if (!FIREBASE_CONFIG.apiKey) {
       } catch (e) { aviso("No se pudo leer el historial: " + e.message); }
     }
 
-    window.nube = { sincronizar };
+    window.nube = { sincronizar, subirTrozo };
 
     $("bSesion").hidden = false;
     $("bSesion").onclick = async () => {
