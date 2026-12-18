@@ -40,6 +40,9 @@
   .lect-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .lect-cab .tit { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; }
   .lect-cab .tit.ok { color: var(--accent); }
+  .tramo-cab { display: none; flex: 1; min-width: 0; text-align: center; color: var(--muted); font-size: 13px;
+               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tramo-cab b { color: var(--text); }
   .leyenda { display: flex; gap: 9px; font-size: 11.5px; white-space: nowrap; }
   .leyenda > span { display: inline-flex; align-items: center; gap: 4px; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
@@ -112,6 +115,11 @@
     #metricas { order: 0; grid-template-columns: 1fr 1fr; gap: 8px 16px; align-items: start; }
     #metricas > .lect-cab, #metricas > #estadoLinea { grid-column: 1 / -1; }
     #metricas .lect-graf { border-top: 0; padding-top: 0; }
+    /* La descripción del tramo sube a la cabecera, entre el título y la leyenda */
+    #metricas .tramo-cab { display: block; }
+    #metricas .lect-datos > .tramo { display: none; }
+    /* El restante del tramo queda pegado a los datos de la caminadora */
+    #metricas .resta { margin-top: 0; padding-top: 2px; }
     #metricas:has(.lect-graf.plegado) .lect-datos,
     #metricas:has(.lect-graf.plegado) .lect-graf { grid-column: 1 / -1; }
     .mapa-panel:not(.plegado) #mapa { height: 68vh; min-height: 200px; }
@@ -133,6 +141,7 @@
   <div class="panel lectura" id="metricas">
     <div class="lect-cab">
       <span class="tit" id="titLect"><i id="dotTit" class="dot cam"></i>Lectura de datos</span>
+      <span class="tramo-cab" id="tramoCab"></span>
       <span class="leyenda">
         <span class="src-cam"><i id="dotCam" class="dot cam"></i>caminadora</span>
         <span class="src-banda"><i id="dotHrm" class="dot banda"></i>HRM</span>
@@ -1623,6 +1632,12 @@ $("bArmar").onclick = armar;
 $("bDetener").onclick = detener;
 $("bPausa").onclick = () => pausado ? reanudar() : pausar();
 iniciarMic();
+// La cabecera (en horizontal) repite la descripción del tramo
+{
+  const copiar = () => $("tramoCab").replaceChildren(...[...$("tramo").childNodes].map(n => n.cloneNode(true)));
+  new MutationObserver(copiar).observe($("tramo"), { childList: true, characterData: true, subtree: true });
+  copiar();
+}
 if (navigator.bluetooth) reconectarAlAbrir(); else conexPendientes = false;
 $("volumen").oninput = () => guardarAjuste("volumen", $("volumen").value);
 { const v = leerAjuste("volumen"); if (v !== null) $("volumen").value = v; }
