@@ -18,6 +18,8 @@
     --cam: #4fc3f7; --banda: #ff6b6b; --otro: #ffb74d;
   }
   * { box-sizing: border-box; }
+  /* Sin pull-to-refresh: un deslizamiento hacia abajo recargaba la página y cortaba el Bluetooth */
+  html, body { overscroll-behavior-y: none; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
   main { max-width: 640px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
   h1 { font-size: 20px; margin: 4px 0 0; }
@@ -30,7 +32,7 @@
   .dato span { color: var(--muted); font-size: 13px; }
   .tramo { text-align: center; margin-top: 10px; color: var(--muted); font-size: 14px; }
   .tramo b { color: var(--text); }
-  .resta { text-align: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .resta { text-align: center; margin-top: 14px; padding-top: 12px; }
   .resta b { display: block; font-size: 40px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--accent); }
   .resta span { color: var(--muted); font-size: 13px; }
   .resta.pausa b { color: var(--warn); }
@@ -46,11 +48,11 @@
   .dot.ok { background: var(--accent); } .dot.esp { background: var(--warn); }
   #estadoLinea { color: var(--warn); font-size: 14px; }
   .src-cam { color: var(--cam); } .src-banda { color: var(--banda); } .src-otro { color: var(--otro); }
-  .sec { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .sec { margin-top: 4px; padding-top: 12px; }
   .sec .dato b { font-size: 32px; }
   .dato b.baja { color: var(--muted); }
   .lect-datos { display: grid; gap: 8px; }
-  .lect-graf { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .lect-graf { display: grid; gap: 8px; padding-top: 10px; }
   .lect-graf.plegado .graf-cuerpo { display: none; }
   .graf-cuerpo { display: grid; gap: 8px; }
   .chips { display: flex; flex-wrap: nowrap; gap: 5px; overflow-x: auto; }
@@ -153,8 +155,7 @@
 
       <div class="grande sec">
         <div class="dato"><b id="hr" class="src-banda">–</b><span>lat/min</span></div>
-        <div class="dato"><b id="cadBandaV" class="src-banda">–</b><span>cadencia HRM (ppm)</span></div>
-        <div class="dato"><b id="cadMic" class="src-otro">–</b><span>cadencia micrófono (ppm)</span></div>
+        <div class="dato"><b id="cadV" class="src-banda">–</b><span id="cadEtq">cadencia (ppm)</span></div>
         <div class="dato" id="ambBox" hidden><b id="amb" class="src-otro">–</b><span id="ambEtq">°C · % humedad</span></div>
       </div>
       <div id="bandaDatos" class="sub"></div>
@@ -775,14 +776,25 @@ async function iniciarMic() {
   if (audioCtx && audioCtx.state !== "running") addEventListener("pointerdown", () => audioCtx.resume(), { once: true });
   indicadores();
 }
+// Cadencia en pantalla: la del HRM; si no hay, la del micrófono y luego la del Stryd.
+// El micrófono se sigue grabando siempre en la serie de 1 s aunque no se muestre.
+function cadMejor() {
+  if (cadBanda != null) return { v: cadBanda, fuente: "HRM", cls: "src-banda", conf: 1 };
+  if (cadMicV != null) return { v: cadMicV, fuente: "micrófono", cls: "src-otro", conf: confMic };
+  if (cadStryd != null) return { v: cadStryd, fuente: "Stryd", cls: "src-otro", conf: 1 };
+  return null;
+}
 function mostrarCad() {
-  const pone = (id, v, conf) => { const el = $(id); el.textContent = v == null ? "–" : Math.round(v); el.classList.toggle("baja", v != null && conf < 0.4); };
-  pone("cadMic", cadMicV, confMic); pone("cadBandaV", cadBanda, 1);
+  const c = cadMejor(), el = $("cadV");
+  el.textContent = c ? Math.round(c.v) : "–";
+  el.className = c ? c.cls : "src-banda";
+  el.classList.toggle("baja", !!c && c.conf < 0.4);
+  $("cadEtq").textContent = c ? `cadencia ${c.fuente} (ppm)` : "cadencia (ppm)";
   if (!midiendo) { $("cadInfo").textContent = ""; return; }
   const p = [];
   const obj = enMarcha && tramoIdx >= 0 ? plan[tramoIdx]?.cad : null;
   if (obj) p.push(`objetivo del tramo ${obj} ppm`);
-  const ref = cadMicV ?? cadBanda;
+  const ref = cadMejor()?.v;
   if (ref && velReal > 0.5) p.push(`zancada ${(velReal / 3.6 * 60 / ref).toFixed(2)} m`);
   p.push(`señal mic ${Math.round(confMic * 100)}%`);
   if (velBanda != null) p.push(`velocidad banda ${velBanda.toFixed(1)} km/h vs caminadora ${velReal.toFixed(1)}`);
@@ -1530,6 +1542,79 @@ $("bBanda").onclick = toggleBanda;
 $("bDesconectar").onclick = desconectarTodo;
 if (!navigator.bluetooth) $("bBanda").disabled = true;
 
+// ───────────── Reconexión automática si la página se recarga ─────────────
+// Se recuerdan los sensores conectados; al volver a abrir la página (menos de 3 min después)
+// se reconectan solos y, si había un entrenamiento en marcha, se retoma como en un corte de Bluetooth.
+const CLAVE_CONEX = "conexionesActivas";
+let conexPendientes = true;   // mientras se intenta reconectar al abrir, no se borra lo recordado
+function recordarConexiones() {
+  if (conexPendientes) return;
+  const c = { cam: (conectada || reconectando) ? disp?.id : null, hr: hrQuiere ? dispHR?.id : null, stryd: strydQuiere ? dispStryd?.id : null, ts: Date.now() };
+  try {
+    if (c.cam || c.hr || c.stryd) localStorage.setItem(CLAVE_CONEX, JSON.stringify(c));
+    else localStorage.removeItem(CLAVE_CONEX);
+  } catch {}
+}
+setInterval(recordarConexiones, 5000);
+async function reintentar(abrir, dev) {
+  // Primero se espera a "oír" el sensor (si Chrome lo permite) y luego se intenta conectar varias veces
+  try {
+    if (dev.watchAdvertisements) {
+      const ac = new AbortController();
+      const oido = new Promise(r => dev.addEventListener("advertisementreceived", r, { once: true }));
+      await dev.watchAdvertisements({ signal: ac.signal });
+      await Promise.race([oido, dormir(8000)]);
+      ac.abort();
+    }
+  } catch {}
+  for (let i = 0; i < 5; i++) {
+    try { await abrir(); return true; } catch { await dormir(2000); }
+  }
+  return false;
+}
+async function reconectarAlAbrir() {
+  let c = null;
+  try { c = JSON.parse(localStorage.getItem(CLAVE_CONEX)); } catch {}
+  if (!c || Date.now() - c.ts > 180000) { conexPendientes = false; return; }
+  if (!navigator.bluetooth?.getDevices) {
+    log("La página se recargó, pero este Chrome no permite reconectar solo: usa los botones de conexión.");
+    conexPendientes = false; return;
+  }
+  let devs = [];
+  try { devs = await navigator.bluetooth.getDevices(); } catch {}
+  const buscar = id => id && devs.find(d => d.id === id);
+  log("La página se recargó: reconectando los sensores…");
+  const cam = buscar(c.cam);
+  if (cam) {
+    disp = cam;
+    disp.addEventListener("gattserverdisconnected", alDesconectar);
+    if (await reintentar(abrirConexion, disp)) {
+      const s = leerSesion();
+      if (s && Date.now() - s.guardado < 180000 && !enMarcha && !recuperada) prepararRecuperacion();
+    } else { estado("No se pudo reconectar la caminadora", "mal"); log("No se reconectó la caminadora: toca Conectar"); }
+  } else if (c.cam) log("Chrome no recordó la caminadora: toca Conectar");
+  const hr = buscar(c.hr);
+  if (hr) {
+    dispHR = hr; hrQuiere = true; botonHR();
+    dispHR.addEventListener("gattserverdisconnected", hrDesconectado);
+    estadoHR("Reconectando banda…", false);
+    if (!(await reintentar(abrirHR, dispHR))) {
+      hrQuiere = false; dispHR = null; estadoHR("No se pudo reconectar la banda", false); botonHR();
+    }
+  } else if (c.hr) log("Chrome no recordó la banda de FC: toca Conectar banda");
+  const st = buscar(c.stryd);
+  if (st) {
+    dispStryd = st; strydQuiere = true; botonStryd();
+    dispStryd.addEventListener("gattserverdisconnected", strydDesconectado);
+    if (!(await reintentar(abrirStryd, dispStryd))) {
+      strydQuiere = false; dispStryd = null; botonStryd(); log("No se reconectó el Stryd");
+    }
+  } else if (c.stryd) log("Chrome no recordó el Stryd: toca Conectar Stryd");
+  conexPendientes = false;
+  recordarConexiones();
+  botones();
+}
+
 $("bConectar").onclick = () => (disp && !conectada ? abrirConexion().catch(e => { estado("No se pudo conectar", "mal"); log("Error: " + e.message); }) : conectar());
 $("bContinuar").onclick = prepararRecuperacion;
 $("bDescartar").onclick = () => descartarSesion(leerSesion(), "interrumpido");
@@ -1538,6 +1623,7 @@ $("bArmar").onclick = armar;
 $("bDetener").onclick = detener;
 $("bPausa").onclick = () => pausado ? reanudar() : pausar();
 iniciarMic();
+if (navigator.bluetooth) reconectarAlAbrir(); else conexPendientes = false;
 $("volumen").oninput = () => guardarAjuste("volumen", $("volumen").value);
 { const v = leerAjuste("volumen"); if (v !== null) $("volumen").value = v; }
 
