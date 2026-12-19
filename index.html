@@ -28,12 +28,12 @@
   .punto { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
   .punto.ok { background: var(--accent); } .punto.esp { background: var(--warn); } .punto.mal { background: var(--danger); }
   .grande { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: center; }
-  .dato b { display: block; font-size: 40px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .dato b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; line-height: 1.1; }
   .dato span { color: var(--muted); font-size: 13px; }
   .tramo { text-align: center; margin-top: 10px; color: var(--muted); font-size: 14px; }
   .tramo b { color: var(--text); }
   .resta { text-align: center; margin-top: 14px; padding-top: 12px; }
-  .resta b { display: block; font-size: 40px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .resta b { display: block; font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--accent); }
   .resta span { color: var(--muted); font-size: 13px; }
   .resta.pausa b { color: var(--warn); }
   .lectura { display: grid; gap: 10px; }
@@ -52,7 +52,10 @@
   #estadoLinea { color: var(--warn); font-size: 14px; }
   .src-cam { color: var(--cam); } .src-banda { color: var(--banda); } .src-otro { color: var(--otro); }
   .sec { margin-top: 4px; padding-top: 12px; }
-  .sec .dato b { font-size: 32px; }
+  .sec .dato b { font-size: 28px; }
+  /* Latidos, cadencia y temperatura en una sola fila (las que no tienen dato se ocultan y no ocupan columna) */
+  .grande.sec { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+  .sec .dato span { font-size: 12px; white-space: nowrap; }
   .dato b.baja { color: var(--muted); }
   .lect-datos { display: grid; gap: 8px; }
   .lect-graf { display: grid; gap: 8px; padding-top: 10px; }
@@ -76,6 +79,7 @@
   .metro-btn { width: auto; padding: 8px 16px; }
   .metro-btn.on { background: var(--accent); color: #062018; font-weight: 600; }
   #cadGraf { width: 100%; height: 140px; background: #0b0d11; border-radius: 8px; display: block; }
+  #corrGraf { width: 100%; height: 200px; background: #0b0d11; border-radius: 8px; display: block; margin-top: 6px; }
   .cargar { display: flex; align-items: center; gap: 10px; margin: 10px 0 8px; flex-wrap: wrap; }
   .btn-archivo { background: var(--btn); color: var(--text); padding: 10px 14px; border-radius: 10px; font-size: 15px; cursor: pointer; }
   #nombreArchivo { color: var(--muted); font-size: 13px; }
@@ -112,7 +116,7 @@
   @media (orientation: landscape) and (max-height: 600px) {
     main { max-width: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px; }
     main > * { order: 1; width: 100%; }
-    #metricas { order: 0; grid-template-columns: 1fr 1fr; gap: 8px 16px; align-items: start; }
+    #metricas { order: 0; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px 16px; align-items: start; }
     #metricas > .lect-cab, #metricas > #estadoLinea { grid-column: 1 / -1; }
     #metricas .lect-graf { border-top: 0; padding-top: 0; }
     /* La descripción del tramo sube a la cabecera, entre el título y la leyenda */
@@ -154,8 +158,8 @@
       <div class="grande">
         <div class="dato"><b id="vel" class="src-cam">0.0</b><span>km/h reales</span></div>
         <div class="dato"><b id="tiempo" class="src-cam">0:00</b><span>tiempo</span></div>
-        <div class="dato"><b id="dist" class="src-cam" style="font-size:28px">0.00</b><span>km (estimado)</span></div>
-        <div class="dato"><b id="ritmo" class="src-cam" style="font-size:28px">–</b><span>ritmo actual (min/km)</span></div>
+        <div class="dato"><b id="dist" class="src-cam">0.00</b><span>km (estimado)</span></div>
+        <div class="dato"><b id="ritmo" class="src-cam">–</b><span>ritmo actual (min/km)</span></div>
       </div>
       <div class="resta" id="restaBox" hidden>
         <b id="resta">–</b><span id="restaEtq">restante del tramo</span>
@@ -164,8 +168,8 @@
 
       <div class="grande sec">
         <div class="dato"><b id="hr" class="src-banda">–</b><span>lat/min</span></div>
-        <div class="dato"><b id="cadV" class="src-banda">–</b><span id="cadEtq">cadencia (ppm)</span></div>
-        <div class="dato" id="ambBox" hidden><b id="amb" class="src-otro">–</b><span id="ambEtq">°C · % humedad</span></div>
+        <div class="dato"><b id="cadV" class="src-banda">–</b><span id="cadEtq">ppm</span></div>
+        <div class="dato" id="ambBox" hidden><b id="amb" class="src-otro">–</b><span id="ambEtq">°C cuarto</span></div>
       </div>
       <div id="bandaDatos" class="sub"></div>
       <div id="cadInfo" class="sub"></div>
@@ -181,6 +185,7 @@
         <div id="series" class="chips"></div>
         <canvas id="cadGraf"></canvas>
         <div class="eje"><span>−8 min</span><span>−4 min</span><span>ahora</span></div>
+        <canvas id="corrGraf" hidden></canvas>
       </div>
     </div>
   </div>
@@ -350,9 +355,19 @@ const dormir = ms => new Promise(r => setTimeout(r, ms));
 let dispHR = null, hrConectada = false, hrQuiere = false;
 let hrActual = null, hrSum = 0, hrN = 0, hrMax = 0;         // FC del registro del entreno (durante carrera)
 let bSum = 0, bN = 0, bMax = 0;                             // sesión de la banda (panel, sin depender de la caminadora)
-let ambTemp = null, ambHum = null;                 // sensor ambiental (llega con el sensor de la banda)
+let ambTemp = null, ambHum = null;                 // sensor del cuarto (ESP32), leído de Firebase
+function mostrarAmb() {
+  const hay = ambTemp != null;
+  $("ambBox").hidden = !hay;
+  if (!hay) return;
+  $("amb").textContent = ambTemp.toFixed(1);
+  $("ambEtq").textContent = ambHum != null ? `°C · ${Math.round(ambHum)} % HR` : "°C cuarto";
+}
 let dispStryd = null, strydConectado = false, strydQuiere = false;   // footpod Stryd por Bluetooth
 let potStryd = null, cadStryd = null, velStryd = null, batStryd = null;
+// Calibración del Stryd en caminadora: velocidad real de la caminadora ÷ velocidad del Stryd.
+// 1.094 sale de la sesión del 18 dic 2026 (bloque Z2: caminadora 9.28 km/h, Stryd 8.48 km/h).
+const CAL_STRYD = 1.094;
 let velBanda = null, cadBanda = null, zancadaBanda = null, bateria = null, contacto = null, carBat = null;
 
 // Cola de escritura: un mensaje a la vez, paquete por paquete con confirmación
@@ -798,7 +813,7 @@ function mostrarCad() {
   el.textContent = c ? Math.round(c.v) : "–";
   el.className = c ? c.cls : "src-banda";
   el.classList.toggle("baja", !!c && c.conf < 0.4);
-  $("cadEtq").textContent = c ? `cadencia ${c.fuente} (ppm)` : "cadencia (ppm)";
+  $("cadEtq").textContent = c ? `ppm · ${c.fuente === "micrófono" ? "mic" : c.fuente}` : "ppm";
   if (!midiendo) { $("cadInfo").textContent = ""; return; }
   const p = [];
   const obj = enMarcha && tramoIdx >= 0 ? plan[tramoIdx]?.cad : null;
@@ -825,6 +840,7 @@ setInterval(() => {
   const m = {
     v: conectada ? r1(velReal) : null, vb: velBanda != null ? +velBanda.toFixed(2) : null,
     cm: r1(cadMicV), cb: cadBanda, fc: hrActual, pw: potStryd, cs: cadStryd, vs: velStryd != null ? +velStryd.toFixed(2) : null,
+    ce: ajusteCad && conectada && velReal > 0.5 ? r1(ajusteCad.pend * velReal + ajusteCad.b) : null,
     temp: r1(ambTemp), hum: r1(ambHum),
   };
   hist.push(m); if (hist.length > SEG_GRAF) hist.splice(0, hist.length - SEG_GRAF);
@@ -867,9 +883,17 @@ function pearson(pares) {
   if (!sxx || !syy) return null;
   return { r: sxy / Math.sqrt(sxx * syy), pend: sxy / sxx, b: my - sxy / sxx * mx, n };
 }
+// Cadencia esperada a la velocidad actual: recta cadencia = a × vel + b de toda la sesión.
+// Solo cuando es confiable: ≥ 2 min de datos y la velocidad varió al menos 0.5 km/h.
+let ajusteCad = null;
 function mostrarCorrelacion() {
   const cad = d => d.mic ?? d.banda;
   const filas = datosCad.filter(d => cad(d) != null && d.vel > 0.5);
+  {
+    const vels = filas.map(d => d.vel);
+    const f = filas.length >= 120 && Math.max(...vels) - Math.min(...vels) >= 0.5 ? pearson(filas.map(d => [d.vel, cad(d)])) : null;
+    ajusteCad = f && f.r > 0.3 ? f : null;
+  }
   const cb = pearson(filas.filter(d => d.vb != null).map(d => [cad(d), d.vb]));
   const cc = pearson(filas.map(d => [cad(d), d.vel]));
   const bc = pearson(datosCad.filter(d => d.vb != null && d.vel > 0.5).map(d => [d.vel, d.vb]));
@@ -880,17 +904,90 @@ function mostrarCorrelacion() {
   $("cadCorr").textContent = t.join("\n");
 }
 
+// Dispersión de toda la sesión (1 punto por segundo):
+//  izquierda: velocidad de la banda HRM contra la de la caminadora, con su recta y la diagonal 1:1 (calibración)
+//  derecha: velocidad (banda y caminadora) contra cadencia, con la recta de cada una
+function dibujarCorr() {
+  const cv = $("corrGraf");
+  const ver = elegidas.includes("corr") && !document.querySelector(".lect-graf")?.classList.contains("plegado");
+  cv.hidden = !ver; if (!ver) return;
+  const W = cv.clientWidth, H = 200, dpr = window.devicePixelRatio || 1;
+  if (!W) return;
+  if (cv.style.height !== H + "px") cv.style.height = H + "px";
+  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  c.font = "11.5px system-ui, sans-serif"; c.textBaseline = "top";
+  c.strokeStyle = "#2a2f3a"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, .5); c.lineTo(W, .5); c.stroke();
+  const cad = d => d.mic ?? d.banda;
+  const paso = Math.max(1, Math.ceil(datosCad.length / 900));        // a lo sumo ~900 puntos por gráfico
+  const filas = datosCad.filter((d, i) => i % paso === 0 && d.vel > 0.5);
+  const COL_B = "#ff6b6b", COL_C = "#4fc3f7", GRIS = "#8b93a3";
+  // titulo: dos renglones, cada uno una lista de [texto, color]
+  const panel = (x0, ancho, titulo, ejeX, nubes, diagonal) => {
+    const top = 38, alto = H - top - 20, izq = x0 + 30, an = ancho - 38;
+    c.textAlign = "left";
+    titulo.forEach((renglon, k) => { let x = x0 + 6; for (const [txt, col] of renglon) { c.fillStyle = col; c.fillText(txt, x, 5 + k * 15); x += c.measureText(txt).width; } });
+    const xs = nubes.flatMap(n => n.pts.map(p => p[0])), ys = nubes.flatMap(n => n.pts.map(p => p[1]));
+    if (xs.length < 20) { c.fillText("faltan datos (mín. 20 s)", izq, top + alto / 2); return; }
+    let [x1, x2] = [Math.min(...xs), Math.max(...xs)], [y1, y2] = [Math.min(...ys), Math.max(...ys)];
+    if (diagonal) { x1 = y1 = Math.min(x1, y1); x2 = y2 = Math.max(x2, y2); }
+    const holgura = (a, b, m) => b - a < m ? [(a + b) / 2 - m / 2, (a + b) / 2 + m / 2] : [a - (b - a) * .05, b + (b - a) * .05];
+    [x1, x2] = holgura(x1, x2, diagonal ? 1 : 6); [y1, y2] = holgura(y1, y2, 1);
+    if (diagonal) { x1 = y1 = Math.min(x1, y1); x2 = y2 = Math.max(x2, y2); }
+    const X = v => izq + (v - x1) / (x2 - x1) * an, Y = v => top + alto - (v - y1) / (y2 - y1) * alto;
+    c.strokeStyle = "#2a2f3a"; c.strokeRect(izq + .5, top + .5, an, alto);
+    c.fillStyle = GRIS; c.textAlign = "right";
+    c.fillText(y2.toFixed(1), izq - 3, top); c.fillText(y1.toFixed(1), izq - 3, top + alto - 12);
+    c.textAlign = "left"; c.fillText(x1.toFixed(diagonal ? 1 : 0), izq, top + alto + 4);
+    c.textAlign = "right"; c.fillText(x2.toFixed(diagonal ? 1 : 0) + " " + ejeX, izq + an, top + alto + 4); c.textAlign = "left";
+    c.save(); c.beginPath(); c.rect(izq, top, an, alto); c.clip();
+    if (diagonal) { c.setLineDash([4, 4]); c.strokeStyle = GRIS; c.beginPath(); c.moveTo(X(x1), Y(x1)); c.lineTo(X(x2), Y(x2)); c.stroke(); c.setLineDash([]); }
+    for (const n of nubes) {
+      c.fillStyle = n.color + "55";
+      for (const [x, y] of n.pts) c.fillRect(X(x) - 1.5, Y(y) - 1.5, 3, 3);
+      const f = pearson(n.pts);
+      if (f) { c.strokeStyle = n.color; c.lineWidth = 2; c.beginPath(); c.moveTo(X(x1), Y(f.pend * x1 + f.b)); c.lineTo(X(x2), Y(f.pend * x2 + f.b)); c.stroke(); }
+    }
+    c.restore();
+  };
+  const mitad = W / 2;
+  const bc = filas.filter(d => d.vb != null).map(d => [d.vel, d.vb]);
+  const fbc = pearson(bc);
+  panel(0, mitad, [[["Banda vs caminadora", GRIS]],
+        [[fbc ? `${fbc.pend.toFixed(2)}×cam ${fbc.b >= 0 ? "+" : "−"} ${Math.abs(fbc.b).toFixed(2)} · r ${fbc.r.toFixed(2)}` : "–", COL_B]]],
+        "km/h", [{ pts: bc, color: COL_B }], true);
+  const conCad = filas.filter(d => cad(d) != null);
+  const pb = conCad.filter(d => d.vb != null).map(d => [cad(d), d.vb]), pc = conCad.map(d => [cad(d), d.vel]);
+  const fb = pearson(pb), fc = pearson(pc);
+  panel(mitad, mitad, [[["Velocidad vs cadencia", GRIS]],
+        [["r banda ", COL_B], [fb ? fb.r.toFixed(2) : "–", COL_B], ["  ·  ", GRIS], ["cam. ", COL_C], [fc ? fc.r.toFixed(2) : "–", COL_C]]],
+        "ppm", [{ pts: pc, color: COL_C }, { pts: pb, color: COL_B }], false);
+}
+
 // Gráfico de los últimos 8 min: una franja por serie elegida, cada una con su propia escala.
 // Para sumar un sensor nuevo basta con agregarlo aquí y llenar su campo en el muestreo de 1 s.
+// Una serie con "multi" dibuja varias líneas superpuestas en la misma franja y con la misma escala.
 const SERIES = [
-  { id: "cm",   corto: "cad. mic", nombre: "Cadencia micrófono", unidad: "ppm",     color: "#ffb74d" },
-  { id: "fc",   corto: "HR",       nombre: "Latidos",            unidad: "lat/min", color: "#ff6b6b" },
-  { id: "cb",   corto: "cad. HRM", nombre: "Cadencia HRM",       unidad: "ppm",     color: "#ff9e80" },
-  { id: "v",    corto: "km/h",     nombre: "Velocidad",          unidad: "km/h",    color: "#4fc3f7" },
+  { id: "cad",  corto: "cadencia", nombre: "Cadencia",           unidad: "ppm",     color: "#ffb74d",
+    multi: [ { id: "cb", nombre: "HRM",   color: "#ff6b6b" },
+             { id: "cm", nombre: "mic",   color: "#ffb74d" },
+             { id: "cs", nombre: "Stryd", color: "#b39ddb" } ],
+    // Referencia: cadencia esperada según la correlación de la sesión (punteada) y tramos de cadencia forzada
+    esperada: { id: "ce", color: "#cfd8dc", umbral: 4, minSeg: 20 } },
+  { id: "fc",   corto: "HR",       nombre: "Latidos",            unidad: "lat/min", color: "#ff6b6b",
+    // Encima, con su propia escala: la velocidad del Stryd
+    extra: { id: "vs", nombre: "Stryd", unidad: "km/h", color: "#f8bbd0", dec: 1 } },
   { id: "temp", corto: "T",        nombre: "Temperatura",        unidad: "°C",      color: "#ffd180", sensor: () => ambTemp != null },
-  { id: "hum",  corto: "RH%",      nombre: "Humedad relativa",   unidad: "%",       color: "#ffe0b2", sensor: () => ambHum != null },
+  // No es franja de tiempo: dispersión de toda la sesión, en su propio lienzo debajo del eje
+  { id: "corr", corto: "correlación", nombre: "Correlación de la sesión", color: "#80cbc4", disp: true },
 ];
-let elegidas = (() => { try { return JSON.parse(localStorage.getItem("seriesGraf")) || ["cm", "fc"]; } catch { return ["cm", "fc"]; } })();
+let elegidas = (() => {
+  let e; try { e = JSON.parse(localStorage.getItem("seriesGraf")); } catch {}
+  if (!Array.isArray(e)) e = ["cad", "fc"];
+  // Antes había una franja por cadencia (micrófono y HRM): ahora van juntas en "cad"
+  if (e.some(x => x === "cm" || x === "cb")) e = ["cad", ...e.filter(x => x !== "cm" && x !== "cb" && x !== "cad")];
+  return SERIES.map(x => x.id).filter(x => e.includes(x));
+})();
 function chipsSeries() {
   $("series").innerHTML = "";
   for (const se of SERIES) {
@@ -911,11 +1008,12 @@ function chipsSeries() {
 }
 let sensoresVistos = "";
 function dibujarGraf() {
+  dibujarCorr();
   const vistos = SERIES.map(x => !x.sensor || x.sensor() ? 1 : 0).join("");
   if (vistos !== sensoresVistos) { sensoresVistos = vistos; chipsSeries(); }
   const cv = $("cadGraf");
   if (!cv || document.querySelector(".lect-graf")?.classList.contains("plegado")) return;
-  const lanes = SERIES.filter(x => elegidas.includes(x.id) && (!x.sensor || x.sensor()));
+  const lanes = SERIES.filter(x => !x.disp && elegidas.includes(x.id) && (!x.sensor || x.sensor()));
   const ALTO = 70, H = Math.max(1, lanes.length) * ALTO;
   if (cv.style.height !== H + "px") cv.style.height = H + "px";
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth;
@@ -930,24 +1028,97 @@ function dibujarGraf() {
   lanes.forEach((se, k) => {
     const y0 = k * ALTO, top = y0 + 20, alto = ALTO - 28;
     if (k) { c.strokeStyle = "#2a2f3a"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, y0 + .5); c.lineTo(W, y0 + .5); c.stroke(); }
-    const vals = hist.map(h => h[se.id]);
-    const nums = vals.filter(v => v != null);
-    const ult = nums.length ? nums[nums.length - 1] : null;
-    c.fillStyle = se.color;
-    c.fillText(`${se.nombre}: ${ult == null ? "–" : (Math.abs(ult) >= 100 ? Math.round(ult) : ult)} ${se.unidad}`, 8, y0 + 4);
-    if (nums.length < 2) return;
-    let lo = Math.min(...nums), hi = Math.max(...nums);
+    const fmtV = v => v == null ? "–" : (Math.abs(v) >= 100 ? Math.round(v) : v);
+    // Líneas de la franja: una sola, o varias superpuestas (solo las que tienen datos)
+    const lineas = (se.multi || [se]).map(s => {
+      const vals = hist.map(h => h[s.id]), nums = vals.filter(v => v != null);
+      return { ...s, vals, nums, ult: nums.length ? nums[nums.length - 1] : null };
+    }).filter(l => !se.multi || l.nums.length);
+    // Título: nombre de la serie y el valor actual de cada línea, en su color
+    let x = 8;
+    const escribir = (txt, color) => { c.fillStyle = color; c.fillText(txt, x, y0 + 4); x += c.measureText(txt).width; };
+    if (se.multi) {
+      escribir(se.nombre + ":", se.color);
+      if (!lineas.length) escribir(" –", "#8b93a3");
+      lineas.forEach(l => escribir(`  ${l.nombre} ${fmtV(l.ult)}`, l.color));
+      escribir(` ${se.unidad}`, "#8b93a3");
+      if (se.esperada) {
+        const ult = hist.length ? hist[hist.length - 1][se.esperada.id] : null;
+        if (ult != null && ajusteCad) {
+          // Solo lo que quepa antes del rango de la derecha
+          const libre = W - 18 - c.measureText("000–000").width - x;
+          const txt = [` · esperada ${Math.round(ult)} · r ${ajusteCad.r.toFixed(2)}`, ` · esp. ${Math.round(ult)}`].find(t => c.measureText(t).width <= libre);
+          if (txt) escribir(txt, se.esperada.color);
+        }
+      }
+    } else escribir(`${se.nombre}: ${fmtV(lineas[0].ult)} ${se.unidad}`, se.color);
+    // Serie superpuesta con escala propia (p. ej. velocidad del Stryd sobre los latidos)
+    let ex = null;
+    if (se.extra) {
+      const vals = hist.map(h => h[se.extra.id]), nums = vals.filter(v => v != null);
+      if (nums.length) {
+        ex = { ...se.extra, vals, nums };
+        escribir(`  ${ex.nombre} ${nums[nums.length - 1].toFixed(ex.dec)} ${ex.unidad}`, ex.color);
+      }
+    }
+    let rango = "";
+    if (ex && ex.nums.length >= 2) {
+      let a = Math.min(...ex.nums), b = Math.max(...ex.nums);
+      if (b - a < 1) { const mid = (a + b) / 2; a = mid - .5; b = mid + .5; }
+      ex.lo = a; ex.hi = b; rango = ` · ${a.toFixed(1)}–${b.toFixed(1)}`;
+      c.strokeStyle = ex.color; c.lineWidth = 1.4; c.beginPath();
+      let pluma = false;
+      ex.vals.forEach((v, i) => {
+        if (v == null) { pluma = false; return; }
+        const px = xDe(i), py = top + alto - (v - a) / (b - a) * alto;
+        pluma ? c.lineTo(px, py) : c.moveTo(px, py); pluma = true;
+      });
+      c.stroke();
+    }
+    const esp = se.esperada ? hist.map(h => h[se.esperada.id]) : null;
+    const todos = lineas.flatMap(l => l.nums).concat(esp && lineas.length ? esp.filter(v => v != null) : []);
+    if (todos.length < 2) {
+      if (rango) { c.textAlign = "right"; c.fillStyle = ex.color; c.fillText(rango.slice(3), W - 6, y0 + 4); c.textAlign = "left"; }
+      return;
+    }
+    let lo = Math.min(...todos), hi = Math.max(...todos);
     if (hi - lo < 4) { const mid = (hi + lo) / 2; lo = mid - 2; hi = mid + 2; }
-    c.fillStyle = "#8b93a3"; c.textAlign = "right";
-    c.fillText(`${Math.round(lo)}–${Math.round(hi)}`, W - 6, y0 + 4); c.textAlign = "left";
-    c.strokeStyle = se.color; c.lineWidth = 1.6; c.beginPath();
-    let pluma = false;
-    vals.forEach((v, i) => {
-      if (v == null) { pluma = false; return; }
-      const x = xDe(i), y = top + alto - (v - lo) / (hi - lo) * alto;
-      pluma ? c.lineTo(x, y) : c.moveTo(x, y); pluma = true;
-    });
-    c.stroke();
+    c.textAlign = "right";
+    if (rango) { c.fillStyle = ex.color; c.fillText(rango, W - 6, y0 + 4); }
+    c.fillStyle = "#8b93a3";
+    c.fillText(`${Math.round(lo)}–${Math.round(hi)}`, W - 6 - (rango ? c.measureText(rango).width : 0), y0 + 4); c.textAlign = "left";
+    if (esp && lineas.length) {
+      // Sombreado: la cadencia real (HRM → mic → Stryd) se aleja de la esperada más del umbral por minSeg segundos
+      const { umbral, minSeg } = se.esperada;
+      const real = hist.map(h => h.cb ?? h.cm ?? h.cs);
+      let ini = -1;
+      const sombrear = (a, b) => { if (b - a >= minSeg) { c.fillStyle = "rgba(255,183,77,.13)"; c.fillRect(xDe(a), top - 2, xDe(b) - xDe(a), alto + 4); } };
+      for (let i = 0; i <= hist.length; i++) {
+        const fuera = i < hist.length && real[i] != null && esp[i] != null && Math.abs(real[i] - esp[i]) > umbral;
+        if (fuera && ini < 0) ini = i;
+        if (!fuera && ini >= 0) { sombrear(ini, i - 1); ini = -1; }
+      }
+      // Línea punteada de la cadencia esperada
+      c.save(); c.setLineDash([5, 4]); c.strokeStyle = se.esperada.color; c.lineWidth = 1.3; c.beginPath();
+      let pluma = false;
+      esp.forEach((v, i) => {
+        if (v == null) { pluma = false; return; }
+        const px = xDe(i), py = top + alto - (v - lo) / (hi - lo) * alto;
+        pluma ? c.lineTo(px, py) : c.moveTo(px, py); pluma = true;
+      });
+      c.stroke(); c.restore();
+    }
+    for (const l of lineas) {
+      if (l.nums.length < 2) continue;
+      c.strokeStyle = l.color; c.lineWidth = 1.6; c.beginPath();
+      let pluma = false;
+      l.vals.forEach((v, i) => {
+        if (v == null) { pluma = false; return; }
+        const px = xDe(i), py = top + alto - (v - lo) / (hi - lo) * alto;
+        pluma ? c.lineTo(px, py) : c.moveTo(px, py); pluma = true;
+      });
+      c.stroke();
+    }
   });
 }
 window.addEventListener("resize", () => dibujarGraf());
@@ -1472,10 +1643,11 @@ function alRecibirPotencia(e) {
 }
 function alRecibirRSCStryd(e) {
   const dv = e.target.value;
-  velStryd = dv.getUint16(1, true) / 256 * 3.6;
+  const velCruda = dv.getUint16(1, true) / 256 * 3.6;
+  velStryd = velCruda * CAL_STRYD;              // ya calibrada a la caminadora
   const crudo = dv.getUint8(3);
   // Si llega en zancadas/min (un pie), se duplica para tener pasos/min
-  cadStryd = crudo > 0 && crudo < 125 && velStryd > 5 ? crudo * 2 : crudo;
+  cadStryd = crudo > 0 && crudo < 125 && velCruda > 5 ? crudo * 2 : crudo;
   fmtStryd();
 }
 async function abrirStryd() {
@@ -1632,6 +1804,31 @@ $("bArmar").onclick = armar;
 $("bDetener").onclick = detener;
 $("bPausa").onclick = () => pausado ? reanudar() : pausar();
 iniciarMic();
+// ───────────── Protección contra salir por accidente durante un entrenamiento ─────────────
+// La conexión Bluetooth muere con la página, así que mientras hay un entrenamiento en curso:
+//  · recargar, cerrar o navegar pide confirmación ("¿Salir del sitio?")
+//  · el gesto o botón "atrás" no saca de la página
+const entrenando = () => !!registro;
+window.addEventListener("beforeunload", e => {
+  if (!entrenando()) return;
+  e.preventDefault();
+  e.returnValue = "";   // Chrome muestra su propio mensaje
+});
+let guardiaAtras = false;
+// La entrada extra en el historial se agrega durante un toque (Chrome ignora las agregadas sin interacción)
+document.addEventListener("pointerdown", () => {
+  if (entrenando() && !guardiaAtras) { history.pushState({ guardia: true }, ""); guardiaAtras = true; }
+}, true);
+window.addEventListener("popstate", () => {
+  if (!guardiaAtras) return;
+  if (entrenando()) {
+    history.pushState({ guardia: true }, "");
+    log("Entrenamiento en curso: «atrás» está bloqueado. Usa Detener para terminar.");
+    const antes = $("estado").textContent;
+    estado("Entrenamiento en curso: usa Detener para salir", "esp");
+    setTimeout(() => { if ($("estado").textContent.startsWith("Entrenamiento en curso")) estado(antes); }, 4000);
+  } else guardiaAtras = false;
+});
 // La cabecera (en horizontal) repite la descripción del tramo
 {
   const copiar = () => $("tramoCab").replaceChildren(...[...$("tramo").childNodes].map(n => n.cloneNode(true)));
@@ -1950,7 +2147,7 @@ if (!FIREBASE_CONFIG.apiKey) {
   try {
     const { initializeApp } = await import(SDK + "firebase-app.js");
     const { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } = await import(SDK + "firebase-auth.js");
-    const { getFirestore, collection, doc, setDoc, writeBatch, getDocs, query, orderBy, limit, serverTimestamp } = await import(SDK + "firebase-firestore.js");
+    const { getFirestore, collection, doc, setDoc, writeBatch, getDocs, query, orderBy, limit, serverTimestamp, onSnapshot } = await import(SDK + "firebase-firestore.js");
 
     const app = initializeApp(FIREBASE_CONFIG);
     const auth = getAuth(app), db = getFirestore(app);
@@ -2029,6 +2226,39 @@ if (!FIREBASE_CONFIG.apiKey) {
 
     window.nube = { sincronizar, subirTrozo };
 
+    // ── Sensor del cuarto ──
+    // Lectura: el ESP32 actualiza sensores/cuarto/actual/lectura cada minuto, y cada 5 s mientras hay entrenamiento.
+    // Modo entrenamiento: mientras haya un entrenamiento en curso, la página mantiene encendido
+    // sensores/cuarto/control/entrenamiento con un "hasta" 3 min adelante (se renueva cada minuto);
+    // si la página se cierra sin avisar, el ESP32 vuelve solo a un registro por minuto al vencer ese plazo.
+    let quitarLectura = null, modoEnviado = null, ultimoRenuevo = 0, tsCuarto = 0;
+    function escucharCuarto() {
+      quitarLectura?.(); quitarLectura = null;
+      if (!usuario) { ambTemp = ambHum = null; mostrarAmb(); return; }
+      quitarLectura = onSnapshot(doc(db, "sensores/cuarto/actual/lectura"), s => {
+        const d = s.data();
+        tsCuarto = d?.ts ? d.ts.toMillis() : 0;
+        const viejo = !tsCuarto || Date.now() - tsCuarto > 3 * 60 * 1000;
+        ambTemp = !viejo && typeof d.t === "number" ? d.t : null;
+        ambHum = !viejo && typeof d.h === "number" ? d.h : null;
+        mostrarAmb();
+      }, () => {});
+    }
+    async function avisarModo() {
+      if (!usuario) return;
+      const quiere = !!registro;
+      const ahora = Date.now();
+      if (quiere === modoEnviado && (!quiere || ahora - ultimoRenuevo < 60000)) return;
+      try {
+        await setDoc(doc(db, "sensores/cuarto/control/entrenamiento"),
+          { activo: quiere, hasta: new Date(quiere ? ahora + 3 * 60 * 1000 : ahora), cambiado: serverTimestamp() });
+        modoEnviado = quiere; ultimoRenuevo = ahora;
+      } catch {}
+    }
+    setInterval(avisarModo, 5000);
+    // Si la lectura deja de llegar (ESP32 apagado), no se muestra un valor viejo
+    setInterval(() => { if (tsCuarto && Date.now() - tsCuarto > 3 * 60 * 1000) { ambTemp = ambHum = null; tsCuarto = 0; mostrarAmb(); } }, 30000);
+
     $("bSesion").hidden = false;
     $("bSesion").onclick = async () => {
       try {
@@ -2046,6 +2276,7 @@ if (!FIREBASE_CONFIG.apiKey) {
       usuario = u;
       $("bSesion").textContent = u ? "Cerrar sesión" : "Iniciar sesión con Google";
       $("bSesion").classList.toggle("on", !u);
+      escucharCuarto();
       if (u) { aviso(`Sesión iniciada: ${u.displayName || u.email}`); sincronizar(); }
       else { aviso("Inicia sesión para guardar tus entrenamientos en la nube."); $("historial").innerHTML = ""; }
     });
