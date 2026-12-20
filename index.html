@@ -53,6 +53,9 @@
   .src-cam { color: var(--cam); } .src-banda { color: var(--banda); } .src-otro { color: var(--otro); }
   .sec { margin-top: 4px; padding-top: 12px; }
   .sec .dato b { font-size: 28px; }
+  .reloj { color: #f8bbd0; }
+  .dato b span { display: inline; font-size: inherit; color: inherit; margin: 0; }
+  .dato b small.reloj { font-size: 18px; font-weight: 600; margin-left: 8px; }
   /* Latidos, cadencia y temperatura en una sola fila (las que no tienen dato se ocultan y no ocupan columna) */
   .grande.sec { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
   .sec .dato span { font-size: 12px; white-space: nowrap; }
@@ -158,7 +161,7 @@
       <div class="grande">
         <div class="dato"><b id="vel" class="src-cam">0.0</b><span>km/h reales</span></div>
         <div class="dato"><b id="tiempo" class="src-cam">0:00</b><span>tiempo</span></div>
-        <div class="dato"><b id="dist" class="src-cam">0.00</b><span>km (estimado)</span></div>
+        <div class="dato"><b class="src-cam"><span id="dist">0.00</span><small id="distReloj" class="reloj" title="Estimado del reloj: velocidad de la banda HRM desde los 100 m">–</small></b><span>km · <span class="reloj">reloj</span></span></div>
         <div class="dato"><b id="ritmo" class="src-cam">–</b><span>ritmo actual (min/km)</span></div>
       </div>
       <div class="resta" id="restaBox" hidden>
@@ -177,10 +180,6 @@
     </div>
 
     <div class="lect-graf">
-      <div class="metro-cab">
-        <span class="sub">Gráfico · últimos 8 min</span>
-        <button id="bVerCad" class="metro-btn">Ocultar</button>
-      </div>
       <div class="graf-cuerpo">
         <div id="series" class="chips"></div>
         <canvas id="cadGraf"></canvas>
@@ -321,6 +320,12 @@ let conectada = false, enMarcha = false, armado = false, deteniendo = false;
 let pausado = false, reanudando = false, velPausa = null;
 let velReal = 0, velObjetivo = null, modoPasos = false, pasoTimer = null;
 let activoMs = 0, ultimoTick = null, distKm = 0, ultimaMuestra = null, ceroDesde = null;
+// Distancia estimada del reloj: el reloj recibe la velocidad de la banda HRM y su actividad arranca
+// cuando la caminadora lleva 100 m (el arranque de 50 m + 50 m), así que se integra desde ahí.
+const INICIO_RELOJ_KM = 0.1;
+let kmReloj = 0;
+// Km que se muestran en celeste: solo el workout del reloj (sin los 100 m del arranque)
+const kmWorkout = () => Math.max(0, distKm - INICIO_RELOJ_KM);
 let plan = [], tramoIdx = -1, tramoIniMs = 0, tramoIniKm = 0, wakeLock = null;
 // Mientras se reconecta no corre el tiempo del tramo (no hay datos de distancia)
 const corriendo = () => enMarcha && !pausado && !deteniendo && conectada;
@@ -407,12 +412,17 @@ function procesar(d) {
 
 function actualizarVelocidad(v) {
   const ahora = performance.now();
-  if (ultimaMuestra && corriendo()) distKm += velReal * (ahora - ultimaMuestra) / 3.6e6;
+  if (ultimaMuestra && corriendo()) {
+    const dt = (ahora - ultimaMuestra) / 3.6e6;
+    distKm += velReal * dt;
+    if (distKm >= INICIO_RELOJ_KM && velBanda != null) kmReloj += velBanda * dt;
+  }
   ultimaMuestra = ahora;
   velReal = v;
   $("vel").textContent = v.toFixed(1);
   $("ritmo").textContent = v >= 1 ? fmt(3600 / v) : "–";
-  $("dist").textContent = distKm.toFixed(2);
+  $("dist").textContent = kmWorkout().toFixed(2);
+  $("distReloj").textContent = distKm >= INICIO_RELOJ_KM && (kmReloj > 0 || velBanda != null) ? kmReloj.toFixed(2) : "–";
   if (reanudando && v > 0) {
     reanudando = false; pausado = false;
     estado("En marcha", "ok"); log("Reanudado");
@@ -573,7 +583,7 @@ function armar() {
 
 async function arrancar() {
   armado = false; enMarcha = true; deteniendo = false; pausado = false; reanudando = false;
-  distKm = 0; ultimaMuestra = null; ceroDesde = null; activoMs = 0; ultimoTick = Date.now();
+  distKm = 0; kmReloj = 0; ultimaMuestra = null; ceroDesde = null; activoMs = 0; ultimoTick = Date.now();
   log("START detectado: iniciando");
   registro = { id: nuevoId(), inicio: new Date().toISOString(), plan: $("plan").value, tramos: [], muestras: [], pausas: 0, serieSubida: 0 };
   hrSum = 0; hrN = 0; hrMax = 0;
@@ -1223,7 +1233,7 @@ setInterval(() => {
   // Muestra para el historial cada 10 s
   if (registro && corriendo() && activoMs - ultimaMuestraReg >= 10000) {
     ultimaMuestraReg = activoMs;
-    registro.muestras.push({ t: Math.round(activoMs / 1000), v: velReal, km: +distKm.toFixed(3), cm: cadMicV != null ? Math.round(cadMicV) : null, cb: cadBanda, vb: velBanda != null ? +velBanda.toFixed(2) : null });
+    registro.muestras.push({ t: Math.round(activoMs / 1000), v: velReal, km: +distKm.toFixed(3), kr: +kmReloj.toFixed(3), cm: cadMicV != null ? Math.round(cadMicV) : null, cb: cadBanda, vb: velBanda != null ? +velBanda.toFixed(2) : null });
   }
   // Guardado continuo del avance, cada 5 s
   if (enMarcha && ahora - ultimoGuardado >= 5000) { ultimoGuardado = ahora; guardarSesion(); }
@@ -1260,7 +1270,7 @@ function quitarAlerta() { $("alerta").hidden = true; }
 function guardarSesion() {
   if (!enMarcha) return;
   const s = {
-    guardado: Date.now(), plan: $("plan").value, tramoIdx, tramoIniMs, tramoIniKm, activoMs, distKm,
+    guardado: Date.now(), plan: $("plan").value, tramoIdx, tramoIniMs, tramoIniKm, activoMs, distKm, kmReloj,
     velObjetivo: velObjetivo ?? (plan[tramoIdx]?.vel ?? null), pausado, registro, ultimaMuestraReg,
     rutaSugerida,
   };
@@ -1284,11 +1294,11 @@ function descartarSesion(s, motivo) {
   borrarSesion(); recuperada = null;
   $("recuperar").hidden = true;
   if (s?.registro) {   // se guarda lo que alcanzó a correr
-    registro = s.registro; activoMs = s.activoMs; distKm = s.distKm;
+    registro = s.registro; activoMs = s.activoMs; distKm = s.distKm; kmReloj = s.kmReloj || 0;
     plan = (() => { try { $("plan").value = s.plan; return leerPlan(); } catch { return []; } })();
     tramoIdx = s.tramoIdx;
     cerrarRegistro(motivo);
-    activoMs = 0; distKm = 0; tramoIdx = -1;
+    activoMs = 0; distKm = 0; kmReloj = 0; tramoIdx = -1;
   }
   botones();
 }
@@ -1299,8 +1309,8 @@ function prepararRecuperacion() {
   try { plan = leerPlan(); } catch (e) { alert(e.message); return; }
   recuperada = { ...s, esperando: false };
   rutaSugerida = s.rutaSugerida || null;
-  distKm = s.distKm; activoMs = s.activoMs;
-  $("dist").textContent = distKm.toFixed(2); $("tiempo").textContent = fmt(activoMs / 1000);
+  distKm = s.distKm; kmReloj = s.kmReloj || 0; activoMs = s.activoMs;
+  $("dist").textContent = kmWorkout().toFixed(2); $("tiempo").textContent = fmt(activoMs / 1000);
   $("recuperar").hidden = true;
   asegurarAudio(); pedirWakeLock();
   log("Entrenamiento recuperado. Conecta la caminadora para continuar.");
@@ -1322,7 +1332,7 @@ async function continuarSesion(bandaAndando) {
   quitarAlerta();
   plan = leerPlan();
   tramoIdx = s.tramoIdx; tramoIniMs = s.tramoIniMs; tramoIniKm = s.tramoIniKm;
-  activoMs = s.activoMs; distKm = s.distKm; ultimaMuestraReg = s.ultimaMuestraReg || 0;
+  activoMs = s.activoMs; distKm = s.distKm; kmReloj = s.kmReloj || 0; ultimaMuestraReg = s.ultimaMuestraReg || 0;
   registro = s.registro || { inicio: new Date().toISOString(), plan: s.plan, tramos: [], muestras: [], pausas: 0 };
   registro.interrupciones = (registro.interrupciones || 0) + 1;
   enMarcha = true; armado = false; deteniendo = false; pausado = false; reanudando = false;
@@ -1860,7 +1870,18 @@ function plegar(sel, btnId, key, alMostrar, ocultoDefecto = true) {
   };
 }
 plegar(".mapa-panel", "bVerMapa", "mapaPlegado", () => setTimeout(() => window.mapaResize?.(), 80));
-plegar(".lect-graf", "bVerCad", "grafPlegado", dibujarGraf, false);
+// El gráfico siempre está visible; solo se oculta mientras el mapa está abierto
+{
+  const mapa = document.querySelector(".mapa-panel"), graf = document.querySelector(".lect-graf");
+  const sincronizar = () => {
+    const ocultar = !!mapa && !mapa.classList.contains("plegado");
+    if (graf.classList.contains("plegado") === ocultar) return;
+    graf.classList.toggle("plegado", ocultar);
+    if (!ocultar) dibujarGraf();
+  };
+  if (mapa) new MutationObserver(sincronizar).observe(mapa, { attributes: true, attributeFilter: ["class"] });
+  sincronizar();
+}
 </script>
 
 <script>
