@@ -65,6 +65,12 @@
   .lect-graf.plegado .graf-cuerpo { display: none; }
   .graf-cuerpo { display: grid; gap: 8px; }
   .chips { display: flex; flex-wrap: nowrap; gap: 5px; overflow-x: auto; }
+  .plan-panel.plegado .plan-cuerpo { display: none; }
+  .plan-panel.plegado .metro-cab { margin-bottom: 0; }
+  /* Fila de selección de gráficos con el botón de desconectar a la derecha */
+  .fila-series { display: flex; align-items: center; gap: 6px; }
+  .fila-series .chips { flex: 1; min-width: 0; }
+  #bDesconectar { width: auto; flex: none; padding: 6px 12px; font-size: 12.5px; border-radius: 999px; }
   .chip { width: auto; flex: none; padding: 6px 10px; font-size: 12.5px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); }
   .chip.on { color: #0f1115; font-weight: 600; }
   .chip:disabled { opacity: .35; }
@@ -72,7 +78,7 @@
   button { font: inherit; border: 0; border-radius: 10px; padding: 14px; background: var(--btn); color: var(--text); width: 100%; }
   button:disabled { opacity: .4; }
   button.prim { background: var(--accent); color: #062018; font-weight: 600; }
-  button[hidden] { display: none; }
+  button[hidden], [hidden] { display: none !important; }
   button.listo { background: var(--btn); color: var(--accent); font-weight: 600; }
   button.listo:disabled { opacity: 1; }
   .ancho { grid-column: 1 / -1; }
@@ -181,7 +187,10 @@
 
     <div class="lect-graf">
       <div class="graf-cuerpo">
-        <div id="series" class="chips"></div>
+        <div class="fila-series">
+          <div id="series" class="chips"></div>
+          <button id="bDesconectar" hidden title="Desconecta caminadora, HRM y Stryd">Desconectar</button>
+        </div>
         <canvas id="cadGraf"></canvas>
         <div class="eje"><span>−8 min</span><span>−4 min</span><span>ahora</span></div>
         <canvas id="corrGraf" hidden></canvas>
@@ -193,7 +202,6 @@
     <button id="bConectar" class="prim">Conectar caminadora</button>
     <button id="bBanda" class="prim">Conectar HRM</button>
     <button id="bStryd" class="prim">Conectar Stryd</button>
-    <button id="bDesconectar" hidden>Desconectar todo</button>
   </div>
 
   <div class="fila2">
@@ -224,7 +232,12 @@
     <div id="mapaInfo" class="sub" style="margin-top:6px"></div>
   </div>
 
-  <div class="panel">
+  <div class="panel plan-panel">
+    <div class="metro-cab">
+      <span>Entrenamiento <span id="resumenEntreno" class="sub"></span></span>
+      <button id="bVerPlan" class="metro-btn">Ocultar</button>
+    </div>
+    <div class="plan-cuerpo">
     <label for="selEntreno">Entrenamientos (elige el día)</label>
     <div class="cargar" style="margin-top:6px">
       <select id="selEntreno" style="flex:1; min-width:0"><option value="">Carga un listado .txt</option></select>
@@ -245,6 +258,7 @@
     <label style="margin-top:8px"><input type="checkbox" id="autoStop"> Detener la banda al terminar el plan</label>
     <label><input type="checkbox" id="alertaTramo" checked> Pitar cada segundo en los últimos 5 s de cada tramo</label>
     <label>Volumen de los pitidos <input type="range" id="volumen" min="0" max="1" step="0.05" value="0.6" style="flex:1"></label>
+    </div>
   </div>
 
   <div class="panel cuenta">
@@ -1199,6 +1213,7 @@ function botones() {
   $("bConectar").classList.toggle("listo", conectada);
   filaConexion();
   $("bArmar").disabled = !conectada || enMarcha || armado;
+  $("bArmar").parentElement.hidden = enMarcha || armado;    // desaparece una vez que empieza el plan
   $("bDetener").disabled = !conectada || !enMarcha;
   $("bPausa").disabled = !conectada || !enMarcha || deteniendo || reanudando;
   $("bPausa").textContent = pausado ? (reanudando ? "REANUDANDO…" : "REANUDAR") : "PAUSAR";
@@ -1448,10 +1463,18 @@ function mostrarListado(lista) {
   if (deHoy >= 0 && !enMarcha && !armado) { sel.value = String(deHoy); elegirEntreno(); }
 }
 
+function plegarPlan(v) {
+  document.querySelector(".plan-panel").classList.toggle("plegado", v);
+  $("bVerPlan").textContent = v ? "Mostrar" : "Ocultar";
+}
+$("bVerPlan").onclick = () => plegarPlan(!document.querySelector(".plan-panel").classList.contains("plegado"));
 function elegirEntreno() {
-  if ($("selEntreno").value === "") return;
+  if ($("selEntreno").value === "") { $("resumenEntreno").textContent = ""; return; }
   const e = entrenos[+$("selEntreno").value];
   if (!e) return;
+  const dia = new Date(e.fecha + "T12:00:00").toLocaleDateString("es", { weekday: "short", day: "numeric", month: "short" });
+  $("resumenEntreno").textContent = `· ${dia} · ${e.nombre}`;
+  plegarPlan(true);                                         // elegido el entrenamiento, la burbuja se oculta
   $("plan").value = `# ${e.nombre} (${e.fecha})\n` + e.lineas.join("\n");
   rutaSugerida = e.ruta || null;
   try { leerPlan(); } catch (err) { alert(err.message); }
@@ -1527,9 +1550,10 @@ function filaConexion() {
   $("bConectar").hidden = $("bBanda").hidden = ambas;
   $("bStryd").hidden = ambas && strydConectado;
   $("bDesconectar").hidden = !ambas;
-  $("bDesconectar").style.gridColumn = ambas && strydConectado ? "1 / -1" : "span 2";
   $("bDesconectar").disabled = ocupado;
-  $("bDesconectar").textContent = ocupado ? "Desconectar (al terminar)" : "Desconectar todo";
+  $("bDesconectar").title = ocupado ? "Se puede desconectar al terminar el entrenamiento" : "Desconecta caminadora, HRM y Stryd";
+  // Si ya no queda ningún botón de conexión, la fila desaparece
+  $("filaConex").hidden = ["bConectar", "bBanda", "bStryd"].every(id => $(id).hidden);
 }
 let desconexionManual = false;
 function desconectarTodo() {
