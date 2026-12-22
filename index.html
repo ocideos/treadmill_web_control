@@ -147,7 +147,7 @@
     <div id="recuperarTxt" class="sub"></div>
     <div class="fila2" style="margin-top:10px">
       <button id="bContinuar" class="prim">Continuar entrenamiento</button>
-      <button id="bDescartar">Descartar</button>
+      <button id="bDescartar" title="Cierra el entrenamiento y guarda lo corrido">Terminar aquí</button>
     </div>
   </div>
 
@@ -446,7 +446,7 @@ function actualizarVelocidad(v) {
   if (corriendo() && ahora > graciaCero) {
     if (v === 0) {
       ceroDesde ??= ahora;
-      if (ahora - ceroDesde > 4000) { log("La banda se detuvo (¿llave o STOP en la consola?)"); finalizarLocal("detenido en la caminadora"); }
+      if (ahora - ceroDesde > 4000) paradaEnCaminadora();
     } else ceroDesde = null;
   }
 }
@@ -1334,6 +1334,21 @@ function prepararRecuperacion() {
   if (conectada) prepararContinuacion();
   else if (disp) abrirConexion().catch(e => log("Error: " + e.message));
 }
+// La caminadora detuvo la banda sin que la página lo pidiera (llave de seguridad, STOP en la consola o
+// una parada propia): el entrenamiento NO se cierra. Queda en espera para seguir con START en la consola
+// o con «Continuar entrenamiento»; solo se cierra con «Terminar aquí», que guarda lo corrido.
+function paradaEnCaminadora() {
+  log(`La caminadora detuvo la banda en ${kmWorkout().toFixed(2)} km (sin orden de la página)`);
+  guardarSesion();
+  recuperada = { ...leerSesion(), esperando: false };
+  detenerPlan();
+  prepararContinuacion();
+  $("recuperarTxt").textContent =
+    `La caminadora se detuvo en ${kmWorkout().toFixed(2)} km, tramo ${tramoIdx + 1}. ` +
+    `Mantén presionado START en la consola para seguir, o termina aquí para guardar lo corrido.`;
+  $("recuperar").hidden = false;
+  botones();
+}
 // Ya conectada: si la banda sigue andando se continúa sola; si no, espera START
 function prepararContinuacion() {
   recuperada.esperando = true;
@@ -1345,6 +1360,7 @@ async function continuarSesion(bandaAndando) {
   if (!s || !s.esperando) return;
   s.esperando = false;
   quitarAlerta();
+  $("recuperar").hidden = true;
   plan = leerPlan();
   tramoIdx = s.tramoIdx; tramoIniMs = s.tramoIniMs; tramoIniKm = s.tramoIniKm;
   activoMs = s.activoMs; distKm = s.distKm; kmReloj = s.kmReloj || 0; ultimaMuestraReg = s.ultimaMuestraReg || 0;
