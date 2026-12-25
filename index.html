@@ -49,7 +49,20 @@
   .tit .dot { width: 11px; height: 11px; }
   .dot.cam { background: var(--cam); } .dot.banda { background: var(--banda); } .dot.otro { background: var(--otro); }
   .dot.ok { background: var(--accent); } .dot.esp { background: var(--warn); }
-  #estadoLinea { color: var(--warn); font-size: 14px; }
+  #estadoLinea { color: var(--warn); font-size: 13px; white-space: nowrap; }
+  /* Filas de datos: cada dato visible ocupa una columna igual; los ocultos no ocupan espacio */
+  .fila-datos { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; text-align: center; }
+  .fila-datos.principal .dato b { font-size: 34px; }
+  .fila-datos .dato b { font-size: 26px; }
+  .fila-datos .dato span { font-size: 12px; white-space: nowrap; }
+  .fila-datos.sec { border-top: 1px solid var(--line); padding-top: 8px; }
+  .fila-datos .resta { margin: 0; padding: 0; }
+  .fila-datos .resta b { color: var(--accent); font-size: 24px; white-space: nowrap; }
+  .fila-datos .dato b span { font-size: inherit; color: inherit; white-space: nowrap; }
+  .fila-datos .dato b small.reloj { font-size: 17px; margin-left: 5px; }
+  .detalles { border-top: 1px solid var(--line); padding-top: 6px; }
+  .detalles summary { color: var(--muted); font-size: 12.5px; }
+  .detalles .sub { font-size: 12.5px; margin-top: 4px; }
   .src-cam { color: var(--cam); } .src-banda { color: var(--banda); } .src-otro { color: var(--otro); }
   .sec { margin-top: 4px; padding-top: 12px; }
   .sec .dato b { font-size: 28px; }
@@ -126,7 +139,14 @@
     main { max-width: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px; }
     main > * { order: 1; width: 100%; }
     #metricas { order: 0; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px 16px; align-items: start; }
-    #metricas > .lect-cab, #metricas > #estadoLinea { grid-column: 1 / -1; }
+    #metricas > .lect-cab { grid-column: 1 / -1; }
+    #metricas .lect-datos { gap: 6px; min-width: 0; }
+    #metricas .fila-datos.principal .dato b { font-size: 29px; }
+    #metricas .fila-datos .dato b small.reloj { font-size: 14px; margin-left: 3px; }
+    #metricas .fila-datos.principal { grid-auto-flow: row; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr) minmax(0, 1.45fr); }
+    #metricas .fila-datos .resta b { font-size: 19px; white-space: normal; line-height: 1.15; }
+    #metricas .fila-datos .dato { min-width: 0; overflow: hidden; }
+    #metricas .tramo { display: none; }
     #metricas .lect-graf { border-top: 0; padding-top: 0; }
     /* La descripción del tramo sube a la cabecera, entre el título y la leyenda */
     #metricas .tramo-cab { display: block; }
@@ -154,6 +174,7 @@
   <div class="panel lectura" id="metricas">
     <div class="lect-cab">
       <span class="tit" id="titLect"><i id="dotTit" class="dot cam"></i>Lectura de datos</span>
+      <span id="estadoLinea" hidden><span id="estado">Desconectada</span></span>
       <span class="tramo-cab" id="tramoCab"></span>
       <span class="leyenda">
         <span class="src-cam"><i id="dotCam" class="dot cam"></i>caminadora</span>
@@ -161,28 +182,32 @@
         <span class="src-otro"><i id="dotSen" class="dot otro"></i>sensores</span>
       </span>
     </div>
-    <div id="estadoLinea" hidden><span id="estado">Desconectada</span></div>
 
     <div class="lect-datos">
-      <div class="grande">
-        <div class="dato"><b id="vel" class="src-cam">0.0</b><span>km/h reales</span></div>
+      <!-- Fila 1: lo principal de la caminadora -->
+      <div class="fila-datos principal">
+        <div class="dato"><b id="vel" class="src-cam">0.0</b><span>km/h</span></div>
         <div class="dato"><b id="tiempo" class="src-cam">0:00</b><span>tiempo</span></div>
         <div class="dato"><b class="src-cam"><span id="dist">0.00</span><small id="distReloj" class="reloj" title="Estimado del reloj: velocidad de la banda HRM desde los 100 m">–</small></b><span>km · <span class="reloj">reloj</span></span></div>
-        <div class="dato"><b id="ritmo" class="src-cam">–</b><span>ritmo actual (min/km)</span></div>
       </div>
-      <div class="resta" id="restaBox" hidden>
-        <b id="resta">–</b><span id="restaEtq">restante del tramo</span>
+      <!-- Fila 2: ritmo y lo que falta del tramo -->
+      <div class="fila-datos">
+        <div class="dato"><b id="ritmo" class="src-cam">–</b><span>ritmo (min/km)</span></div>
+        <div class="dato resta" id="restaBox" hidden><b id="resta">–</b><span id="restaEtq">restante del tramo</span></div>
       </div>
       <div class="tramo" id="tramo">Sin plan en curso</div>
-
-      <div class="grande sec">
+      <!-- Fila 3: cuerpo y cuarto -->
+      <div class="fila-datos sec">
         <div class="dato"><b id="hr" class="src-banda">–</b><span>lat/min</span></div>
         <div class="dato"><b id="cadV" class="src-banda">–</b><span id="cadEtq">ppm</span></div>
         <div class="dato" id="ambBox" hidden><b id="amb" class="src-otro">–</b><span id="ambEtq">°C cuarto</span></div>
       </div>
-      <div id="bandaDatos" class="sub"></div>
-      <div id="cadInfo" class="sub"></div>
-      <div id="cadCorr" class="sub" style="white-space:pre-line"></div>
+      <details class="detalles">
+        <summary>Detalles de los sensores</summary>
+        <div id="bandaDatos" class="sub"></div>
+        <div id="cadInfo" class="sub"></div>
+        <div id="cadCorr" class="sub" style="white-space:pre-line"></div>
+      </details>
     </div>
 
     <div class="lect-graf">
@@ -1001,7 +1026,6 @@ const SERIES = [
   { id: "fc",   corto: "HR",       nombre: "Latidos",            unidad: "lat/min", color: "#ff6b6b",
     // Encima, con su propia escala: la velocidad del Stryd
     extra: { id: "vs", nombre: "Stryd", unidad: "km/h", color: "#f8bbd0", dec: 1 } },
-  { id: "temp", corto: "T",        nombre: "Temperatura",        unidad: "°C",      color: "#ffd180", sensor: () => ambTemp != null },
   // No es franja de tiempo: dispersión de toda la sesión, en su propio lienzo debajo del eje
   { id: "corr", corto: "correlación", nombre: "Correlación de la sesión", color: "#80cbc4", disp: true },
 ];
@@ -1038,7 +1062,10 @@ function dibujarGraf() {
   const cv = $("cadGraf");
   if (!cv || document.querySelector(".lect-graf")?.classList.contains("plegado")) return;
   const lanes = SERIES.filter(x => !x.disp && elegidas.includes(x.id) && (!x.sensor || x.sensor()));
-  const ALTO = 70, H = Math.max(1, lanes.length) * ALTO;
+  // En el teléfono horizontal las franjas crecen para llenar la columna del gráfico
+  const apaisado = matchMedia("(orientation: landscape) and (max-height: 600px)").matches;
+  const ALTO = apaisado ? Math.min(140, Math.max(70, Math.floor((innerHeight - 170) / Math.max(1, lanes.length)))) : 70;
+  const H = Math.max(1, lanes.length) * ALTO;
   if (cv.style.height !== H + "px") cv.style.height = H + "px";
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth;
   if (!W) return;
