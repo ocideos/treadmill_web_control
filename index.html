@@ -51,6 +51,13 @@
   .dot.ok { background: var(--accent); } .dot.esp { background: var(--warn); }
   #estadoLinea { color: var(--warn); font-size: 13px; white-space: nowrap; }
   /* Filas de datos: cada dato visible ocupa una columna igual; los ocultos no ocupan espacio */
+  .aviso-grande { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 50; max-width: 92vw;
+    background: var(--accent); color: #0b1a10; font-weight: 800; font-size: 30px; padding: 14px 26px; border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.45); text-align: center; transition: opacity .4s, transform .4s; }
+  .aviso-grande.entra { animation: avisoEntra .35s ease-out; }
+  .aviso-grande.sale { opacity: 0; transform: translate(-50%, -10px); }
+  @keyframes avisoEntra { from { opacity: 0; transform: translate(-50%, -14px) scale(.96); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+  .aviso-chip { display: inline-block; background: var(--accent); color: #0b1a10; font-weight: 700; border-radius: 999px; padding: 1px 10px; font-size: 13px; margin: 2px 0; }
   .fila-datos { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; text-align: center; }
   .fila-datos.principal .dato b { font-size: 34px; }
   .fila-datos .dato b { font-size: 26px; }
@@ -172,6 +179,7 @@
   </div>
 
   <div class="panel lectura" id="metricas">
+    <div id="avisoGrande" class="aviso-grande" hidden role="status" aria-live="polite"></div>
     <div class="lect-cab">
       <span class="tit" id="titLect"><i id="dotTit" class="dot cam"></i>Lectura de datos</span>
       <span id="estadoLinea" hidden><span id="estado">Desconectada</span></span>
@@ -268,7 +276,7 @@
       <select id="selEntreno" style="flex:1; min-width:0"><option value="">Carga un listado .txt</option></select>
     </div>
 
-    <label for="plan">Plan: una línea por tramo con duración, velocidad en km/h y, si quieres, una cadencia objetivo (solo como referencia para comparar con la medida). Duración por tiempo («5:00», «2min», «90s») o por distancia («1.5km», «800m»). Lo que va después de # es una nota que se muestra durante el tramo.</label>
+    <label for="plan">Plan: una línea por tramo con duración, velocidad en km/h y, si quieres, una cadencia objetivo (solo como referencia para comparar con la medida). Duración por tiempo («5:00», «2min», «90s») o por distancia («1.5km», «800m»). Lo que va después de # es una nota que se muestra durante el tramo. Una línea «! 1km Texto» (o «! 5:00 Texto») debajo de un tramo muestra un aviso en pantalla a esa distancia o tiempo desde que empezó el tramo, sin partirlo.</label>
     <div class="cargar">
       <label for="archivo" class="btn-archivo">Cargar archivo .txt (plan o listado)</label>
       <input type="file" id="archivo" accept=".txt,text/plain" hidden>
@@ -366,6 +374,7 @@ let kmReloj = 0;
 // Km que se muestran en celeste: solo el workout del reloj (sin los 100 m del arranque)
 const kmWorkout = () => Math.max(0, distKm - INICIO_RELOJ_KM);
 let plan = [], tramoIdx = -1, tramoIniMs = 0, tramoIniKm = 0, wakeLock = null;
+let avisoActual = null, avisoMostradoHasta = 0;   // aviso visual vigente dentro del tramo (no cambia de tramo)
 // Mientras se reconecta no corre el tiempo del tramo (no hay datos de distancia)
 const corriendo = () => enMarcha && !pausado && !deteniendo && conectada;
 let reconectando = false, ultimoDato = 0, recuperada = null, graciaCero = 0;
@@ -567,6 +576,15 @@ async function consultar() {
 function leerPlan() {
   const out = [];
   for (const [n, linea] of $("plan").value.split("\n").entries()) {
+    // «! 1km Texto» o «! 5:00 Texto»: aviso visual dentro del tramo anterior, a esa distancia o tiempo de su inicio
+    const av = linea.trim().match(/^!\s*(\S+)\s+(.+)$/);
+    if (av) {
+      const d = leerDuracion(av[1]);
+      if (!d && av[1] !== "0") throw new Error(`Línea ${n + 1}: aviso no válido. Usa «! 1km Texto» o «! 5:00 Texto»`);
+      if (!out.length) throw new Error(`Línea ${n + 1}: el aviso debe ir después de un tramo`);
+      (out.at(-1).avisos ||= []).push({ ...(d || { km: 0 }), texto: av[2].split("#")[0].trim() });
+      continue;
+    }
     const [cuerpo, ...resto] = linea.split("#");
     const l = cuerpo.trim();
     if (!l) continue;                      // línea vacía o solo comentario
@@ -624,7 +642,7 @@ async function arrancar() {
   armado = false; enMarcha = true; deteniendo = false; pausado = false; reanudando = false;
   distKm = 0; kmReloj = 0; ultimaMuestra = null; ceroDesde = null; activoMs = 0; ultimoTick = Date.now();
   log("START detectado: iniciando");
-  registro = { id: nuevoId(), inicio: new Date().toISOString(), plan: $("plan").value, tramos: [], muestras: [], pausas: 0, serieSubida: 0 };
+  registro = { id: nuevoId(), inicio: new Date().toISOString(), plan: $("plan").value, tramos: [], muestras: [], avisos: [], pausas: 0, serieSubida: 0 };
   hrSum = 0; hrN = 0; hrMax = 0;
   await enviar(PREPARAR);
   await enviar(msgEstado(0x02));
@@ -650,9 +668,17 @@ function siguienteTramo() {
     return;
   }
   const t = plan[tramoIdx];
-  tramoIniMs = activoMs; tramoIniKm = distKm;
+  tramoIniMs = activoMs; tramoIniKm = distKm; avisoActual = null;
   log(`Tramo ${tramoIdx + 1}: ${durTexto(t)} a ${t.vel.toFixed(1)} km/h` + (t.cad ? `, ${t.cad} pasos/min` : "") + (t.nota ? ` · ${t.nota}` : ""));
   fijarVelocidad(t.vel);
+}
+
+// Aviso grande en pantalla por unos segundos (solo visual)
+function mostrarAviso(texto) {
+  const el = $("avisoGrande");
+  el.textContent = texto; el.hidden = false; el.classList.remove("sale"); void el.offsetWidth; el.classList.add("entra");
+  clearTimeout(mostrarAviso.t);
+  mostrarAviso.t = setTimeout(() => { el.classList.add("sale"); setTimeout(() => { el.hidden = true; }, 400); }, 6000);
 }
 
 const durTexto = t => t.seg != null ? fmt(t.seg) : (t.km < 1 ? `${Math.round(t.km * 1000)} m` : `${t.km.toFixed(2)} km`);
@@ -1261,7 +1287,15 @@ setInterval(() => {
     $("restaBox").classList.toggle("pausa", pausado);
     $("resta").textContent = queda;
     $("restaEtq").textContent = pausado ? "en pausa" : (t.seg != null ? "tiempo restante del tramo" : "distancia restante del tramo");
+    // Aviso vigente: el último cuya marca (desde el inicio del tramo) ya pasó
+    const hecho = { seg: (activoMs - tramoIniMs) / 1000, km: distKm - tramoIniKm };
+    const av = (t.avisos || []).filter(a => (a.seg != null ? hecho.seg >= a.seg : hecho.km >= a.km)).at(-1) || null;
+    if (av !== avisoActual) {
+      avisoActual = av;
+      if (av) { mostrarAviso(av.texto); log(`Aviso: ${av.texto}`); registro?.avisos?.push({ t: Math.round(activoMs / 1000), km: +distKm.toFixed(3), texto: av.texto }); }
+    }
     $("tramo").innerHTML = (t.nota ? `<b>${escHtml(t.nota)}</b><br>` : "") +
+      (avisoActual ? `<span class="aviso-chip">${escHtml(avisoActual.texto)}</span><br>` : "") +
       `Tramo ${tramoIdx + 1}/${plan.length} · ${t.vel.toFixed(1)} km/h` +
       (sig ? ` · luego ${sig.vel.toFixed(1)} km/h` + (sig.cad ? ` a ${sig.cad} ppm` : "") : " · último tramo");
     // Cuenta regresiva: un pitido por segundo en los últimos 5 s del tramo
