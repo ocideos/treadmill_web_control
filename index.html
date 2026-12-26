@@ -148,9 +148,9 @@
     #metricas { order: 0; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px 16px; align-items: start; }
     #metricas > .lect-cab { grid-column: 1 / -1; }
     #metricas .lect-datos { gap: 6px; min-width: 0; }
-    #metricas .fila-datos.principal .dato b { font-size: 29px; }
-    #metricas .fila-datos .dato b small.reloj { font-size: 14px; margin-left: 3px; }
-    #metricas .fila-datos.principal { grid-auto-flow: row; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr) minmax(0, 1.45fr); }
+    #metricas .fila-datos.principal .dato b { font-size: clamp(18px, 3.1vw, 29px); }
+    #metricas .fila-datos .dato b small.reloj { font-size: clamp(11px, 1.7vw, 14px); margin-left: 3px; }
+    #metricas .fila-datos.principal { grid-auto-flow: row; grid-template-columns: minmax(0, .76fr) minmax(0, 1.12fr) minmax(0, 1.52fr); gap: 4px; }
     #metricas .fila-datos .resta b { font-size: 19px; white-space: normal; line-height: 1.15; }
     #metricas .fila-datos .dato { min-width: 0; overflow: hidden; }
     #metricas .tramo { display: none; }
@@ -195,7 +195,7 @@
       <!-- Fila 1: lo principal de la caminadora -->
       <div class="fila-datos principal">
         <div class="dato"><b id="vel" class="src-cam">0.0</b><span>km/h</span></div>
-        <div class="dato"><b id="tiempo" class="src-cam">0:00</b><span>tiempo · desde el calentamiento</span></div>
+        <div class="dato"><b id="tiempo" class="src-cam">0:00</b><span title="Desde que empieza el calentamiento (después de los 100 m del arranque)">tiempo</span></div>
         <div class="dato"><b class="src-cam"><span id="dist">0.00</span><small id="distReloj" class="reloj" title="Estimado del reloj: velocidad de la banda HRM desde los 100 m">–</small></b><span>km · <span class="reloj">reloj</span></span></div>
       </div>
       <!-- Fila 2: ritmo y lo que falta del tramo -->
