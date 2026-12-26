@@ -195,7 +195,7 @@
       <!-- Fila 1: lo principal de la caminadora -->
       <div class="fila-datos principal">
         <div class="dato"><b id="vel" class="src-cam">0.0</b><span>km/h</span></div>
-        <div class="dato"><b id="tiempo" class="src-cam">0:00</b><span>tiempo</span></div>
+        <div class="dato"><b id="tiempo" class="src-cam">0:00</b><span>tiempo · desde el calentamiento</span></div>
         <div class="dato"><b class="src-cam"><span id="dist">0.00</span><small id="distReloj" class="reloj" title="Estimado del reloj: velocidad de la banda HRM desde los 100 m">–</small></b><span>km · <span class="reloj">reloj</span></span></div>
       </div>
       <!-- Fila 2: ritmo y lo que falta del tramo -->
@@ -371,6 +371,8 @@ let activoMs = 0, ultimoTick = null, distKm = 0, ultimaMuestra = null, ceroDesde
 // cuando la caminadora lleva 100 m (el arranque de 50 m + 50 m), así que se integra desde ahí.
 const INICIO_RELOJ_KM = 0.1;
 let kmReloj = 0;
+let inicioWorkoutMs = null;   // tiempo activo al pasar los 100 m del arranque: desde ahí corre el tiempo en pantalla (empieza el calentamiento)
+const tiempoWorkout = () => inicioWorkoutMs == null ? 0 : Math.max(0, activoMs - inicioWorkoutMs);
 // Km que se muestran en celeste: solo el workout del reloj (sin los 100 m del arranque)
 const kmWorkout = () => Math.max(0, distKm - INICIO_RELOJ_KM);
 let plan = [], tramoIdx = -1, tramoIniMs = 0, tramoIniKm = 0, wakeLock = null;
@@ -464,6 +466,7 @@ function actualizarVelocidad(v) {
     const dt = (ahora - ultimaMuestra) / 3.6e6;
     distKm += velReal * dt;
     if (distKm >= INICIO_RELOJ_KM && velBanda != null) kmReloj += velBanda * dt;
+    if (distKm >= INICIO_RELOJ_KM && inicioWorkoutMs == null) inicioWorkoutMs = activoMs;
   }
   ultimaMuestra = ahora;
   velReal = v;
@@ -640,7 +643,7 @@ function armar() {
 
 async function arrancar() {
   armado = false; enMarcha = true; deteniendo = false; pausado = false; reanudando = false;
-  distKm = 0; kmReloj = 0; ultimaMuestra = null; ceroDesde = null; activoMs = 0; ultimoTick = Date.now();
+  distKm = 0; kmReloj = 0; inicioWorkoutMs = null; ultimaMuestra = null; ceroDesde = null; activoMs = 0; ultimoTick = Date.now();
   log("START detectado: iniciando");
   registro = { id: nuevoId(), inicio: new Date().toISOString(), plan: $("plan").value, tramos: [], muestras: [], avisos: [], pausas: 0, serieSubida: 0 };
   hrSum = 0; hrN = 0; hrMax = 0;
@@ -1276,7 +1279,7 @@ setInterval(() => {
   const ahora = Date.now();
   if (corriendo() && ultimoTick) activoMs += ahora - ultimoTick;
   ultimoTick = ahora;
-  if (enMarcha) $("tiempo").textContent = fmt(activoMs / 1000);
+  if (enMarcha) $("tiempo").textContent = fmt(tiempoWorkout() / 1000);
   if (enMarcha && !deteniendo && tramoIdx >= 0 && tramoIdx < plan.length) {
     const t = plan[tramoIdx], r = Math.max(0, restante(t));
     const queda = t.seg != null
@@ -1346,7 +1349,7 @@ function quitarAlerta() { $("alerta").hidden = true; }
 function guardarSesion() {
   if (!enMarcha) return;
   const s = {
-    guardado: Date.now(), plan: $("plan").value, tramoIdx, tramoIniMs, tramoIniKm, activoMs, distKm, kmReloj,
+    guardado: Date.now(), plan: $("plan").value, tramoIdx, tramoIniMs, tramoIniKm, activoMs, distKm, kmReloj, inicioWorkoutMs,
     velObjetivo: velObjetivo ?? (plan[tramoIdx]?.vel ?? null), pausado, registro, ultimaMuestraReg,
     rutaSugerida,
   };
@@ -1370,11 +1373,11 @@ function descartarSesion(s, motivo) {
   borrarSesion(); recuperada = null;
   $("recuperar").hidden = true;
   if (s?.registro) {   // se guarda lo que alcanzó a correr
-    registro = s.registro; activoMs = s.activoMs; distKm = s.distKm; kmReloj = s.kmReloj || 0;
+    registro = s.registro; activoMs = s.activoMs; distKm = s.distKm; kmReloj = s.kmReloj || 0; inicioWorkoutMs = s.inicioWorkoutMs ?? null;
     plan = (() => { try { $("plan").value = s.plan; return leerPlan(); } catch { return []; } })();
     tramoIdx = s.tramoIdx;
     cerrarRegistro(motivo);
-    activoMs = 0; distKm = 0; kmReloj = 0; tramoIdx = -1;
+    activoMs = 0; distKm = 0; kmReloj = 0; inicioWorkoutMs = null; tramoIdx = -1;
   }
   botones();
 }
@@ -1385,8 +1388,8 @@ function prepararRecuperacion() {
   try { plan = leerPlan(); } catch (e) { alert(e.message); return; }
   recuperada = { ...s, esperando: false };
   rutaSugerida = s.rutaSugerida || null;
-  distKm = s.distKm; kmReloj = s.kmReloj || 0; activoMs = s.activoMs;
-  $("dist").textContent = kmWorkout().toFixed(2); $("tiempo").textContent = fmt(activoMs / 1000);
+  distKm = s.distKm; kmReloj = s.kmReloj || 0; activoMs = s.activoMs; inicioWorkoutMs = s.inicioWorkoutMs ?? null;
+  $("dist").textContent = kmWorkout().toFixed(2); $("tiempo").textContent = fmt(tiempoWorkout() / 1000);
   $("recuperar").hidden = true;
   asegurarAudio(); pedirWakeLock();
   log("Entrenamiento recuperado. Conecta la caminadora para continuar.");
@@ -1424,7 +1427,7 @@ async function continuarSesion(bandaAndando) {
   $("recuperar").hidden = true;
   plan = leerPlan();
   tramoIdx = s.tramoIdx; tramoIniMs = s.tramoIniMs; tramoIniKm = s.tramoIniKm;
-  activoMs = s.activoMs; distKm = s.distKm; kmReloj = s.kmReloj || 0; ultimaMuestraReg = s.ultimaMuestraReg || 0;
+  activoMs = s.activoMs; distKm = s.distKm; kmReloj = s.kmReloj || 0; inicioWorkoutMs = s.inicioWorkoutMs ?? null; ultimaMuestraReg = s.ultimaMuestraReg || 0;
   registro = s.registro || { inicio: new Date().toISOString(), plan: s.plan, tramos: [], muestras: [], pausas: 0 };
   registro.interrupciones = (registro.interrupciones || 0) + 1;
   enMarcha = true; armado = false; deteniendo = false; pausado = false; reanudando = false;
