@@ -961,16 +961,19 @@ function pearson(pares) {
   if (!sxx || !syy) return null;
   return { r: sxy / Math.sqrt(sxx * syy), pend: sxy / sxx, b: my - sxy / sxx * mx, n };
 }
-// Cadencia esperada a la velocidad actual: recta cadencia = a × vel + b de toda la sesión.
-// Solo cuando es confiable: ≥ 2 min de datos y la velocidad varió al menos 0.5 km/h.
-let ajusteCad = null;
+// Cadencia esperada a la velocidad actual: recta cadencia = a × vel + b ajustada con las sesiones recientes
+// (Stryd, 18–25 dic 2026: 6 sesiones, 13 513 puntos entre 7.5 y 11.5 km/h, velocidad calibrada ×1.094).
+// 8.2 km/h → 152 · 9.3 → 155 · 9.6 → 156 · 10.4 → 159 ppm.
+const CAD_BASE = { pend: 3.21, b: 125.5, r: 0.67, n: 13513 };
+let ajusteCad = CAD_BASE;
 function mostrarCorrelacion() {
   const cad = d => d.mic ?? d.banda;
   const filas = datosCad.filter(d => cad(d) != null && d.vel > 0.5);
   {
     const vels = filas.map(d => d.vel);
     const f = filas.length >= 120 && Math.max(...vels) - Math.min(...vels) >= 0.5 ? pearson(filas.map(d => [d.vel, cad(d)])) : null;
-    ajusteCad = f && f.r > 0.3 ? f : null;
+    ajusteCad = CAD_BASE;   // referencia fija de las sesiones recientes (la de la sesión en curso se muestra abajo como correlación)
+    void f;
   }
   const cb = pearson(filas.filter(d => d.vb != null).map(d => [cad(d), d.vb]));
   const cc = pearson(filas.map(d => [cad(d), d.vel]));
